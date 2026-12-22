@@ -71,7 +71,9 @@ export async function steckeKabel(zu: number) {
       alle.add(x);
       x.on('error', () => {});
       x.on('close', () => (alle.delete(x), y.destroy()));
-      x.on('data', (d) => steckt && y.write(d));
+      // Ein Kabel speichert nichts: Ohne diese Bremse läge ein ganzes Video schon hier und käme auch nach dem Ziehen noch an.
+      x.on('data', (d) => steckt && !y.write(d) && x.pause());
+      y.on('drain', () => x.resume());
     }
   });
   await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));

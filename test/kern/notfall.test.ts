@@ -290,7 +290,7 @@ test('eigene Dateien des Notfall-PCs gehen nie verloren', async () => {
 
 test('große Dateien laufen nebenher, kleine Änderungen warten nicht auf sie, und ein Abriss hinterlässt nichts Halbes', async () => {
   const { a, b, k } = await paar();
-  const inhalt = Buffer.alloc(45 * 1024 * 1024, 7);
+  const inhalt = Buffer.alloc(90 * 1024 * 1024, 7);
   await fs.writeFile(a.datei('Beispiel-Produktion', 'medien', 'gross.mp4'), inhalt);
   await bis(async () => (await b.notfall()).kopie!.aktiv.dateien === 1, 'große Datei steht an');
   await a.tu('eintraege', 'POST', { vorlage: 'bauchbinde', daten: { name: 'Schnell' } });
