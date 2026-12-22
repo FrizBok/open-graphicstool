@@ -7,7 +7,7 @@ import { gruppeAus, gruppiert, restSekunden, dauerText, titelAusDaten, titelVon,
 import { naechster } from './ablauf.ts';
 import { EingabeFehler } from './fehler.ts';
 import { istSchleife, MAZ_ID, mazPosition } from './maz.ts';
-import { MAX_EBENE, type EbeneAusgabe, type Eintrag, type Feld, type Produktion, type ProduktionKurz, type Uhrwert } from './typen.ts';
+import { MAX_EBENE, type EbeneAusgabe, type Eintrag, type Feld, type Produktion, type ProduktionKurz, type Rolle, type Uhrwert } from './typen.ts';
 import { normalisiereUhr, stelleUhr } from './uhr.ts';
 
 // ----- Format -----
@@ -85,6 +85,16 @@ export interface SteuerQuelle {
   produktionen: ProduktionKurz[];
   ebenen: EbeneAusgabe[];
   ablaufPosition: string | null;
+  notfall?: {
+    /** Rolle des PCs, mit dem Companion verbunden ist. */
+    rolle: Rolle;
+    /** Name des anderen PCs, null = keiner eingerichtet. */
+    partner: string | null;
+    verbunden: boolean;
+    konflikt: boolean;
+    /** Alle Dateien sind kopiert. */
+    vollstaendig: boolean;
+  };
 }
 
 /** Was der Kern für die Befehle bereitstellt. */
@@ -104,6 +114,7 @@ export interface SteuerDienste {
   schalteListe(liste: string, id: string, aktiv: boolean | null): Promise<unknown>;
   waehleProduktion(id: string): Promise<unknown>;
   neuEinlesen(): Promise<unknown>;
+  notfallUebernehmen(): Promise<unknown>;
 }
 
 // ----- Aussehen: Rot heißt immer und nur "auf Sendung" -----
@@ -330,6 +341,7 @@ export function beschreibe(q: SteuerQuelle, programm: string, symbole: Record<st
       optionen: [PRODUKTION, { id: 'erzwingen', typ: 'schalter', label: 'Auch wechseln, wenn Grafiken auf Sendung sind', standard: false }],
     },
     { id: 'neu-einlesen', name: 'Produktion neu einlesen', hilfe: 'Übernimmt Vorlagen, die jemand direkt im Ordner geändert hat.', optionen: [] },
+    { id: 'notfall-uebernehmen', name: 'Notfall-PC: jetzt übernehmen', hilfe: 'Der Notfall-PC sendet ab jetzt. Geht nur, wenn Companion gerade mit ihm verbunden ist, also wenn der Haupt-PC nicht mehr antwortet.', optionen: [] },
   ];
 
   const rueckmeldungen: Rueckmeldung[] = [
@@ -343,6 +355,8 @@ export function beschreibe(q: SteuerQuelle, programm: string, symbole: Record<st
     { id: 'maz', name: 'MAZ spielt gerade (nicht angehalten)', hilfe: '', optionen: [MAZ], aussehen: AKTIV },
     { id: 'listeneintrag', name: 'Sponsor oder Logo ist angeschaltet', hilfe: '', optionen: [LOGO], aussehen: EINGESCHALTET },
     { id: 'produktion', name: 'Produktion ist gewählt', hilfe: '', optionen: [PRODUKTION], aussehen: AKTIV },
+    { id: 'notfall-bereit', name: 'Notfall-PC läuft mit und hat alles', hilfe: '', optionen: [], aussehen: AKTIV },
+    { id: 'notfall-wartet', name: 'Notfall-PC kann jetzt übernehmen', hilfe: 'Der Haupt-PC antwortet Companion nicht mehr, und der Notfall-PC sendet noch nicht.', optionen: [], aussehen: EINGESCHALTET },
   ];
 
   const plaetze = REIHEN.flatMap((reihe) => Array.from({ length: platzZahl(reihe, reiheVon(p, reihe).length) }, (_, i) => ({ reihe, nr: i + 1 })));
@@ -355,6 +369,7 @@ export function beschreibe(q: SteuerQuelle, programm: string, symbole: Record<st
     { id: 'ablauf_anzahl', name: 'Anzahl der Grafiken im Ablauf' },
     { id: 'countdown', name: 'Restzeit des Countdowns auf Sendung' },
     { id: 'maz_rest', name: 'Restzeit der MAZ auf Sendung' },
+    { id: 'notfall', name: 'Stand des Notfall-PCs' },
     { id: 'maz_position', name: 'Gespielte Zeit der MAZ auf Sendung' },
     ...Array.from({ length: MAX_EBENE }, (_, i) => ({ id: `ebene_${i + 1}`, name: `Was auf Ebene ${i + 1} läuft` })),
     ...plaetze.map(({ reihe, nr }) => ({ id: `${reihe}_${nr}`, name: `${reihe === 'ablauf' ? 'Ablauf' : 'Jederzeit'}, Platz ${nr}` })),
@@ -403,6 +418,7 @@ export function beschreibe(q: SteuerQuelle, programm: string, symbole: Record<st
     taste('anzeige', 'steuerung', { name: 'Anzeige: was ist auf Sendung?', symbol: 'sendung', text: '{auf_sendung}', leuchtet: [{ rueckmeldung: 'sendung', werte: {}, aussehen: AUF_SENDUNG }], ersatz: 'Auf Sendung' }),
     taste('schritt', 'steuerung', { name: 'Nächster Schritt der obersten Grafik', symbol: 'schritt', text: 'Nächster Schritt', druecken: [{ befehl: 'schritt', werte: { grafik: LAUFEND } }] }),
     taste('anzeige-produktion', 'steuerung', { name: 'Anzeige: gewählte Produktion', symbol: 'produktion', text: '{produktion}', ersatz: 'Produktion' }),
+    taste('notfall', 'steuerung', { name: 'Notfall-PC: Stand, und übernehmen nach einem Ausfall', symbol: 'notfall', text: '{notfall}', ersatz: 'Notfall-PC', druecken: [{ befehl: 'notfall-uebernehmen', werte: {} }], leuchtet: [{ rueckmeldung: 'notfall-bereit', werte: {}, aussehen: AKTIV }, { rueckmeldung: 'notfall-wartet', werte: {}, aussehen: EINGESCHALTET }] }),
 
     taste('uhr-start-stopp', 'uhren', { untergruppe: 'Auf Sendung', name: 'Start / Anhalten, zeigt die Restzeit', symbol: 'uhr', text: '{countdown}', ersatz: 'Countdown', druecken: uhr(LAUFEND, 'start-stopp'), links: uhr(LAUFEND, 'plus', -1), rechts: uhr(LAUFEND, 'plus', 1), leuchtet: [{ rueckmeldung: 'uhr', werte: { uhr: LAUFEND }, aussehen: AKTIV }] }),
     ...[-5, -1, 1, 5].map((n) => taste(`uhr-plus-${n}`, 'uhren', { untergruppe: 'Auf Sendung', name: `Countdown ${minutenText(n)}`, kopf: minutenText(n), text: '{countdown}', ersatz: 'Countdown', druecken: uhr(LAUFEND, 'plus', n) })),
@@ -491,6 +507,11 @@ export function berechneWerte(q: SteuerQuelle, jetzt: number): Werte {
   v.ablauf_anzahl = ablauf.length;
   for (let i = 1; i <= MAX_EBENE; i++) v[`ebene_${i}`] = '';
   if (p) for (const e of q.ebenen) v[`ebene_${e.ebene}`] = titelAufEbene(p, e);
+
+  const n = q.notfall;
+  if (n?.rolle === 'reserve') an.add('notfall-wartet');
+  else if (n?.verbunden && n.vollstaendig) an.add('notfall-bereit');
+  v.notfall = !n?.partner ? 'Kein Notfall-PC' : n.rolle === 'reserve' ? 'Übernehmen' : n.konflikt ? 'Beide PCs senden' : !n.verbunden ? 'Notfall-PC fehlt' : n.vollstaendig ? 'Notfall-PC bereit' : 'Notfall-PC kopiert';
 
   const laufend = laufendeUhr(q);
   const stand = laufend && rest(uhrVon(laufend.feld, laufend.ebene.daten[laufend.feld.id]));
@@ -621,6 +642,10 @@ export async function fuehreAus(d: SteuerDienste, befehl: unknown, werte: Record
       await d.waehleProduktion(id);
       return;
     }
+    case 'notfall-uebernehmen':
+      if (q.notfall?.rolle !== 'reserve' && !q.notfall?.konflikt) throw new EingabeFehler('Der Haupt-PC sendet und antwortet. Übernehmen kannst du am Notfall-PC selbst.');
+      await d.notfallUebernehmen();
+      return;
     case 'neu-einlesen':
       await d.neuEinlesen();
       return;

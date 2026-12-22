@@ -2,7 +2,7 @@
 
 import { render } from 'preact';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { AusgabenStand, Eintrag, Info, Liste, ProduktionKurz, ServerNachricht, UpdateStand, ZustandNachricht } from '../kern/typen.ts';
+import type { AusgabenStand, Eintrag, Info, Liste, NotfallStand, ProduktionKurz, ServerNachricht, UpdateStand, ZustandNachricht } from '../kern/typen.ts';
 import { NeueGrafik, Rueckfrage } from './dialoge.tsx';
 import { DiensteKontext, useJetzt, type Dienste, type Frage } from './dienste.ts';
 import { MAZ_ID, MAZ_VORLAGE } from '../kern/maz.ts';
@@ -11,6 +11,7 @@ import { meldePegel } from './maz.tsx';
 import { Importieren } from './importieren.tsx';
 import { Live, type Sicht } from './live.tsx';
 import { ListenAuswahl, LogoListe } from './logos.tsx';
+import { BeideSenden, Mitlaufen } from './notfall.tsx';
 import { ProduktionDialog, type Seite } from './produktion.tsx';
 import { aendern, holen, kopieren, ladeHoch, ladeHochMitStand, liveVerbindung, senden } from './verbindung.ts';
 import { Sperre } from './zugang.tsx';
@@ -47,6 +48,7 @@ function App({ pruefeZugang }: { pruefeZugang: () => Promise<void> }) {
   const [info, setInfo] = useState<Info | null>(null);
   const [ausgaben, setAusgaben] = useState<AusgabenStand | null>(null);
   const [updates, setUpdates] = useState<UpdateStand | null>(null);
+  const [notfall, setNotfall] = useState<NotfallStand | null>(null);
   const [zustand, setZustand] = useState<ZustandNachricht | null>(null);
   const [verbunden, setVerbunden] = useState(false);
   const [produktionen, setProduktionen] = useState<ProduktionKurz[]>([]);
@@ -121,6 +123,7 @@ function App({ pruefeZugang }: { pruefeZugang: () => Promise<void> }) {
         } else if (n.art === 'pegel') meldePegel(n.werte);
         else if (n.art === 'ausgaben') setAusgaben(n);
         else if (n.art === 'updates') setUpdates(n);
+        else if (n.art === 'notfall') setNotfall(n);
         else if (n.art === 'vorlagenfehler') melde(`Vorlage „${n.vorlage}“ (Ebene ${n.ebene}): ${n.text}`);
       }, setVerbunden),
     [melde],
@@ -137,6 +140,7 @@ function App({ pruefeZugang }: { pruefeZugang: () => Promise<void> }) {
 
   const produktion = zustand?.produktion ?? null;
   const produktionId = produktion?.id ?? null;
+  const reserve = zustand?.rolle === 'reserve';
   const vorlagenStand = zustand?.vorlagenStand;
 
   // Andere Bedienplätze und der Import können Produktionen anlegen, deshalb bei jedem Öffnen neu laden.
@@ -162,6 +166,17 @@ function App({ pruefeZugang }: { pruefeZugang: () => Promise<void> }) {
     const neu = vorlagen.filter((v) => !alt.vorlagen.has(v.id));
     if (neu.length) melde(neu.length === 1 ? `Neue Vorlage: „${neu[0]!.vorlage!.name}“` : `${neu.length} neue Vorlagen.`, 'info');
   }, [produktionId, vorlagenStand]);
+
+  // Ein Notfall-PC lässt nichts bearbeiten. Übernimmt er, geht es dort weiter, wo die Sendung läuft.
+  const warReserve = useRef(false);
+  useEffect(() => {
+    if (reserve) {
+      setDialog(null);
+      setImportDateien(null);
+      setVorlagenDialog(null);
+    } else if (warReserve.current && stand.current?.ebenen.length) setOrt((alt) => (alt?.bereich === 'live' ? alt : ORTE['#live']!));
+    warReserve.current = reserve;
+  }, [reserve]);
 
   // Beim Start: Läuft schon etwas, geht es direkt in die Regie.
   useEffect(() => {
@@ -290,7 +305,7 @@ function App({ pruefeZugang }: { pruefeZugang: () => Promise<void> }) {
   // Dateien lassen sich überall ablegen. In der Ansicht "Logos" landen Bilder direkt in der offenen Liste.
   const ablegen = useRef<(dateien: File[]) => void>(() => {});
   ablegen.current = (dateien) => {
-    if (!d || !verbunden || !dateien.length) return;
+    if (!d || reserve || !verbunden || !dateien.length) return;
     const inLogos = ort?.bereich === 'vorbereiten' && ort.teil === 'logos' && liste && !liste.fehler.length;
     if (inLogos && !importDateien && dateien.every((x) => /\.(png|jpe?g|svg|webp|gif|avif)$/i.test(x.name))) void d.logosHochladen(dateien, liste.id);
     else {
@@ -346,13 +361,13 @@ function App({ pruefeZugang }: { pruefeZugang: () => Promise<void> }) {
   return (
     <DiensteKontext.Provider value={d}>
       <header class="kopf">
-        <button class="prod" title="Produktion und Ausgabe" onClick={() => oeffne('produktion')} disabled={!zustand}>
+        <button class="prod" title="Produktion und Ausgabe" onClick={() => oeffne(reserve ? 'notfall' : 'produktion')} disabled={!zustand}>
           <span class="logo">
             <img src="/logo.png" alt="" />
           </span>
           <span class="n">{produktion?.name ?? 'Grafiktool'}</span>
         </button>
-        {produktion && (
+        {produktion && !reserve && (
           <div class="wahl" role="tablist" aria-label="Bereich">
             <button role="tab" aria-selected={!live} onClick={() => setOrt(VORBEREITEN)}>
               Vorbereiten
@@ -383,36 +398,54 @@ function App({ pruefeZugang }: { pruefeZugang: () => Promise<void> }) {
               NDI läuft nicht
             </button>
           )}
-          {!getrennt && updates?.neu && anzahl === 0 && (
+          {!getrennt && !reserve && notfall?.partner && !notfall.verbunden && !notfall.konflikt && (
+            <button class="warnung" title={`Fällt dieser PC aus, kann „${notfall.partner.name}“ gerade nicht übernehmen.`} onClick={() => oeffne('notfall')}>
+              Notfall-PC fehlt
+            </button>
+          )}
+          {!getrennt && updates?.neu && (reserve || anzahl === 0) && (
             <button class="warnung" onClick={() => oeffne('updates')}>
               Version {updates.neu.version} ist da
             </button>
           )}
-          {getrennt ? <span>Keine Verbindung</span> : zustand ? <span class={anzahl ? 'sendet' : 'leise'}>{anzahl ? `${anzahl} auf Sendung` : 'Nichts auf Sendung'}</span> : <span class="leise">Verbinde …</span>}
+          {getrennt ? <span>Keine Verbindung</span> : reserve ? <span class="leise">Sendet nicht</span> : zustand ? <span class={anzahl ? 'sendet' : 'leise'}>{anzahl ? `${anzahl} auf Sendung` : 'Nichts auf Sendung'}</span> : <span class="leise">Verbinde …</span>}
           {zustand && <Uhr versatz={versatz} />}
         </div>
       </header>
 
       {getrennt && (
-        <p class="getrennt" role="alert">
-          Die Verbindung zum Grafiktool ist unterbrochen und wird von selbst wiederhergestellt. Was auf Sendung ist, bleibt stehen.
-        </p>
+        <div class="getrennt" role="alert">
+          <p>Die Verbindung zum Grafiktool ist unterbrochen und wird von selbst wiederhergestellt. Was auf Sendung ist, bleibt stehen.</p>
+          {notfall?.partner && (
+            <a class="knopf" href={`http://${notfall.partner.adressen[0]}/`}>
+              Zu „{notfall.partner.name}“ wechseln
+            </a>
+          )}
+        </div>
       )}
+      {!getrennt && notfall?.konflikt && <BeideSenden notfall={notfall} tu={tu} />}
 
       <div class="flaeche" inert={!verbunden}>
-        {zustand && !produktion && (
+        {zustand && reserve && notfall?.partner && <Mitlaufen notfall={notfall} zustand={zustand} versatz={versatz} info={info} tu={tu} fragen={fragen} />}
+
+        {zustand && !produktion && !reserve && (
           <section class="leer">
             <h1>Lege eine Produktion an</h1>
             <p class="leise">Eine Produktion ist ein eigener Satz aus Grafiken, Logos und Vorlagen für eine Veranstaltung.</p>
             <button class="knopf haupt" onClick={() => oeffne('produktion')}>
               Neue Produktion
             </button>
+            {info?.amGrafikPc && (
+              <button class="knopf" onClick={() => oeffne('notfall')}>
+                Als Notfall-PC einrichten
+              </button>
+            )}
           </section>
         )}
 
-        {d && produktion && live && <Live sicht={sicht} onSicht={(s) => setOrt({ bereich: 'live', sicht: s })} />}
+        {d && produktion && !reserve && live && <Live sicht={sicht} onSicht={(s) => setOrt({ bereich: 'live', sicht: s })} />}
 
-        {d && produktion && !live && (
+        {d && produktion && !reserve && !live && (
           <main id="vor">
             <section class="liste">
               <div class="reiter" role="tablist" aria-label="Vorbereiten">
@@ -551,7 +584,9 @@ function App({ pruefeZugang }: { pruefeZugang: () => Promise<void> }) {
           ausgaben={ausgaben}
           ton={zustand.ton}
           updates={updates}
-          aufSendung={anzahl > 0}
+          notfall={notfall}
+          versatz={versatz}
+          aufSendung={!reserve && anzahl > 0}
           fragen={fragen}
           onWahl={async (id) => {
             if (d ? await d.waehleProduktion(id) : await tu(() => senden('/api/sendung/produktion', { id }))) setDialog(null);

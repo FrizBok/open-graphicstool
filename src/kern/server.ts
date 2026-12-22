@@ -15,8 +15,10 @@ import { bauanleitung, schreibeClaudeMd } from './bauanleitung.ts';
 import { beobachteOrdner, fingerabdruck } from './beobachter.ts';
 import type { AusgabeDienst } from './ausgaben.ts';
 import { EingabeFehler } from './fehler.ts';
-import { exportiere, importiereText, importiereZip, KonfliktFehler, loescheMaz, loescheVorlage, neueVideoVorlage, speichereBild, speichereMaz, speichereVideo, speichereVorlage, vorlageAlsText, VorlagenFehler } from './import.ts';
+import { exportiere, importiereText, importiereZip, KonfliktFehler, loescheMaz, loescheVorlage, neueVideoVorlage, speichereBild, speichereMaz, speichereVideo, speichereVorlage, produktionsDateien, vorlageAlsText, VorlagenFehler } from './import.ts';
 import { pruefeListe } from './listen.ts';
+import type { FernDatei } from './kopie.ts';
+import { Notfall, type SendeStand } from './notfall.ts';
 import { alleVorlagen, istSchleife, MAZ_ID, MAZ_VORLAGE, mazEnde, neueMaz, schalteMaz, VORLAUF, vorlageVon as vorlageAus } from './maz.ts';
 import { MEDIEN_ORDNER, Produktionen, VORLAGE_HTML, VORLAGEN_ORDNER, schreibeSicher } from './produktionen.ts';
 import { Sendung, pruefeEbene } from './sendung.ts';
@@ -24,7 +26,7 @@ import { sendeDatei, sichererPfad } from './statisch.ts';
 import { Steuerleitung } from './steuerleitung.ts';
 import { berechneWerte, beschreibe, fuehreAus, type SteuerDienste, type SteuerQuelle } from './steuerung.ts';
 import { SYMBOLE } from './steuersymbole.ts';
-import { BILD_ARTEN, MAX_PEGEL, NDI_RATEN, SDI_ARTEN, SDI_FORMATE } from './typen.ts';
+import { BILD_ARTEN, MAX_PEGEL, NDI_RATEN, PULS, SDI_ARTEN, SDI_FORMATE } from './typen.ts';
 import type { Adresse, EbeneAusgabe, EbeneZustand, Eintrag, Feld, Felddaten, Feldtyp, Feldwert, Info, Liste, MazStand, Produktion, ProduktionKurz, ServerNachricht, TonStand, TonWunsch, Uhrwert, Zugang, ZustandNachricht } from './typen.ts';
 import { leseTabelle } from './tabelle.ts';
 import { behalteUhren, normalisiereUhr, schalteUhr, stelleUhren } from './uhr.ts';
@@ -62,6 +64,8 @@ export interface KernOptionen {
   /** "0.0.0.0" = im ganzen Netzwerk erreichbar, "127.0.0.1" = nur auf diesem PC. */
   host: string;
   version: string;
+  /** Name dieses PCs für den Notfall-PC, sonst der Name im Netzwerk. */
+  pcName?: string;
 }
 
 /** Moduldatei für Companion, liegt neben der Bedienoberfläche (scripts/build.mjs). */
@@ -72,8 +76,13 @@ export interface Kern {
   sendung: Sendung;
   produktionen: Produktionen;
   info(): Info;
+  /** false, solange dieser PC als Notfall-PC nur mitläuft. */
+  sendet(): boolean;
   stoppen(): Promise<void>;
 }
+
+/** Was sich auch auf einem Notfall-PC einstellen lässt: alles, was zu diesem einen PC gehört. */
+const AM_NOTFALL_PC = new Set(['ausgaben', 'ton', 'ordner-oeffnen', 'steuerung', 'tabelle']);
 
 const MAX_ANFRAGE = 1024 * 1024;
 const MAX_BILD = 100 * 1024 * 1024;
@@ -184,6 +193,37 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
 
   // ----- Zustand an alle verteilen -----
 
+  /** Zählt hoch, wenn sich Dateien der gewählten Produktion geändert haben. Der Notfall-PC holt sie dann. */
+  let dateienStand = 0;
+  let ordnerStand = 0;
+  let letzteProduktion: Produktion | null = null;
+  let hatGesendet = false;
+  const notfall: Notfall = new Notfall(
+    {
+      version: opt.version,
+      name: opt.pcName ?? os.hostname(),
+      ordner: produktionen.ordner,
+      port: () => port,
+      adressen: () => (opt.host === '127.0.0.1' || opt.host === 'localhost' ? [] : netzwerkAdressen().map((a) => a.ip)),
+      stand: () => ({ produktion: produktion?.id ?? null, ablaufPosition, ebenen: sendung.stand().ebenen, zugriff: zugriff.einstellung(), dateien: dateienStand, ordner: ordnerStand }),
+      uebernimm: uebernimmStand,
+      dateienDa: (id) => nacheinander(() => dateienDa(id)),
+      hatGesendet: () => hatGesendet,
+      leereSendung: () => sendung.allesAus(),
+      speichere: (wert) => merkeEinstellung('notfall', wert),
+      rolleGeaendert() {
+        verteileZustand();
+        sendeNotfall();
+        planeWecker();
+      },
+      anzeigeGeaendert() {
+        sendeNotfall();
+        steuerleitung.geaendert();
+      },
+    },
+    einstellungen.notfall,
+  );
+
   function ebenenFuerAusgabe(): EbeneAusgabe[] {
     const stand = sendung.stand();
     const ergebnis: EbeneAusgabe[] = [];
@@ -204,7 +244,7 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
   }
 
   function zustand(): ZustandNachricht {
-    return { art: 'zustand', version: sendung.stand().version, serverZeit: Date.now(), produktion, ebenen: ebenenFuerAusgabe(), vorlagenStand, medienStand, ablaufPosition, ton };
+    return { art: 'zustand', version: sendung.stand().version, serverZeit: Date.now(), produktion, ebenen: ebenenFuerAusgabe(), vorlagenStand, medienStand, ablaufPosition, ton, rolle: notfall.rolle, ausweich: notfall.ausweich() };
   }
 
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
@@ -213,13 +253,17 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
   const bedienplaetze = new Map<WebSocket, IncomingMessage>();
 
   /** Ausgabeseiten brauchen die vorbereiteten Grafiken nicht. Sie sind ohne PIN erreichbar und bekommen sie deshalb nicht zu sehen. */
-  function fuerAusgabe(n: ServerNachricht): ServerNachricht {
-    return n.art === 'zustand' && n.produktion ? { ...n, produktion: { ...n.produktion, eintraege: [] } } : n;
+  function fuerAusgabe(n: ServerNachricht, vorschau: boolean): ServerNachricht {
+    if (n.art !== 'zustand') return n;
+    // Ein Notfall-PC gibt nichts aus. Nur der Monitor in der Bedienoberfläche zeigt, was er zeigen würde.
+    return { ...n, produktion: n.produktion && { ...n.produktion, eintraege: [] }, ebenen: n.rolle === 'reserve' && !vorschau ? [] : n.ebenen };
   }
+  const vorschauen = new WeakSet<WebSocket>();
   function verteile(n: ServerNachricht): void {
     const alles = JSON.stringify(n);
-    const ausgabe = JSON.stringify(fuerAusgabe(n));
-    for (const ws of wss.clients) if (ws.readyState === ws.OPEN) ws.send(bedienplaetze.has(ws) ? alles : ausgabe);
+    const ausgabe = JSON.stringify(fuerAusgabe(n, false));
+    const vorschau = JSON.stringify(fuerAusgabe(n, true));
+    for (const ws of wss.clients) if (ws.readyState === ws.OPEN) ws.send(bedienplaetze.has(ws) ? alles : vorschauen.has(ws) ? vorschau : ausgabe);
   }
   let zustandGeplant = false;
   /** Fasst mehrere Änderungen im selben Durchlauf zu einer Nachricht zusammen. */
@@ -228,6 +272,12 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
     zustandGeplant = true;
     queueMicrotask(() => {
       zustandGeplant = false;
+      if (produktion !== letzteProduktion) {
+        letzteProduktion = produktion;
+        dateienStand++;
+      }
+      if (notfall.rolle === 'haupt' && sendung.stand().ebenen.length) hatGesendet = true;
+      notfall.sendungGeaendert();
       verteile(zustand());
       steuerleitung.geaendert();
       if (produktion) opt.ausgaben?.setzeAufloesung(produktion.aufloesung);
@@ -239,11 +289,15 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
     const text = JSON.stringify({ art: 'ausgaben', ...opt.ausgaben.stand() } satisfies ServerNachricht);
     for (const ws of an) if (ws.readyState === ws.OPEN) ws.send(text);
   }
+  function sendeNotfall(an: Iterable<WebSocket> = bedienplaetze.keys()): void {
+    const text = JSON.stringify({ art: 'notfall', ...notfall.stand() } satisfies ServerNachricht);
+    for (const ws of an) if (ws.readyState === ws.OPEN) ws.send(text);
+  }
   const updates = opt.updates
     ? new Updates({
         programm: opt.updates,
         version: opt.version,
-        aufSendung: () => sendung.stand().ebenen.length > 0,
+        aufSendung: () => notfall.rolle === 'haupt' && sendung.stand().ebenen.length > 0,
         speichere: (wert) => merkeEinstellung('updates', wert),
         geaendert: () => sendeUpdates(),
       })
@@ -263,7 +317,12 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
 
   // Fernsteuerung für Companion. Die Liste der Produktionen liegt auf der Festplatte und wird nur nach Änderungen neu gelesen.
   let produktionenListe: ProduktionKurz[] | null = null;
-  const steuerQuelle = (): SteuerQuelle => ({ produktion, produktionen: produktionenListe ?? [], ebenen: ebenenFuerAusgabe(), ablaufPosition });
+  const steuerQuelle = (): SteuerQuelle => {
+    const { rolle, partner, verbunden, kopie, konflikt } = notfall.stand();
+    // Auf dem Stream Deck heißt Rot „auf Sendung“. Auf dem Notfall-PC ist das nichts.
+    const ebenen = rolle === 'reserve' ? [] : ebenenFuerAusgabe();
+    return { produktion, produktionen: produktionenListe ?? [], ebenen, ablaufPosition, notfall: { rolle, partner: partner?.name ?? null, verbunden, konflikt, vollstaendig: !!kopie?.geprueft && !kopie.aktiv.dateien && !kopie.andere.dateien } };
+  };
   let produktionenStand = 0;
   async function ladeSteuerQuelle(): Promise<SteuerQuelle> {
     while (!produktionenListe) {
@@ -280,7 +339,7 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
     produktionenStand++;
     steuerleitung.geaendert();
   }
-  const steuerleitung = new Steuerleitung(ladeSteuerQuelle, opt.version);
+  const steuerleitung = new Steuerleitung(ladeSteuerQuelle, opt.version, () => ({ rolle: notfall.rolle, ausweich: notfall.ausweich() }));
 
   // Grafiken mit Standzeit gehen von selbst aus, und eine MAZ ist irgendwann zu Ende. Es läuft immer nur ein Wecker, für das
   // nächste fällige Ereignis. Jede Änderung an der Sendung stellt ihn neu.
@@ -296,6 +355,8 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
   }
   function stelleWecker(): void {
     clearTimeout(wecker);
+    // Auf dem Notfall-PC entscheidet der Haupt-PC, wann etwas ausgeht. Übernimmt dieser hier, geht es sofort weiter.
+    if (notfall.rolle === 'reserve') return;
     const zeiten = [sendung.abgelaufeneAusblenden()];
     for (const e of sendung.stand().ebenen) {
       const ende = mazEnde(e);
@@ -340,7 +401,7 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
     if (istBedienung(req)) {
       bedienplaetze.set(ws, req);
       ws.on('close', () => bedienplaetze.delete(ws));
-    }
+    } else if (hatParameter(req, 'vorschau')) vorschauen.add(ws);
     ws.on('pong', () => lebendig.add(ws));
     ws.on('close', () => {
       if (tonFenster === ws) meldeTon(null, '');
@@ -360,9 +421,10 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
         // Unlesbare Nachrichten werden ignoriert.
       }
     });
-    ws.send(JSON.stringify(bedienplaetze.has(ws) ? zustand() : fuerAusgabe(zustand())));
+    ws.send(JSON.stringify(bedienplaetze.has(ws) ? zustand() : fuerAusgabe(zustand(), vorschauen.has(ws))));
     if (bedienplaetze.has(ws)) {
       sendeAusgaben([ws]);
+      sendeNotfall([ws]);
       sendeUpdates([ws]);
     }
   });
@@ -384,6 +446,9 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
       ws.ping();
     }
   }, 15000);
+  const puls = setInterval(() => {
+    for (const ws of wss.clients) if (ws.readyState === ws.OPEN) ws.send('{"art":"puls"}');
+  }, PULS);
 
   // ----- Produktion wählen und neu einlesen -----
 
@@ -426,6 +491,8 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
    * geht dabei nie etwas von der Sendung: Eine halb geschriebene Vorlage behält so lange ihre alte Beschreibung.
    */
   async function uebernehmeVonPlatte(): Promise<void> {
+    ordnerStand++;
+    notfall.sendungGeaendert();
     const liste = await produktionen.liste();
     if (JSON.stringify(liste) !== JSON.stringify(produktionenListe)) produktionenGeaendert();
     const p = produktion;
@@ -448,6 +515,59 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
     if (medienNeu) medienStand++;
     produktion = neu;
     verteileZustand();
+  }
+
+  // ----- Notfall-PC: dem Haupt-PC folgen -----
+
+  let zuletztGefolgt: SendeStand | null = null;
+  /** Bringt diesen PC auf den Stand des Haupt-PCs. Fehlt die Produktion hier noch, holt `dateienDa` das nach. */
+  async function uebernimmStand(s: SendeStand): Promise<void> {
+    zuletztGefolgt = s;
+    if (s.produktion === (produktion?.id ?? null)) return setzeStand(s);
+    await nacheinander(async () => {
+      // Inzwischen kann ein neuerer Stand da sein.
+      const neu = zuletztGefolgt;
+      if (!neu) return;
+      if (neu.produktion !== (produktion?.id ?? null)) {
+        const da = neu.produktion !== null && (await produktionen.existiert(neu.produktion));
+        abdruck = await leseAbdruck(da ? neu.produktion : null);
+        produktion = da ? await produktionen.lade(neu.produktion!) : null;
+        vorlagenStand++;
+        if (da) await merkeEinstellung('produktion', neu.produktion);
+      }
+      setzeStand(zuletztGefolgt ?? neu);
+    });
+  }
+  function setzeStand(s: SendeStand): void {
+    ablaufPosition = s.ablaufPosition;
+    sendung.uebernehme(s.produktion, s.ebenen);
+    // Dieselbe PIN auf beiden PCs, damit Handys und Companion nach der Übernahme weiterarbeiten können.
+    const z = zugriff.einstellung();
+    if (z.modus !== s.zugriff.modus || z.pin !== s.zugriff.pin) void setzeZugriff({ ...s.zugriff }).catch((e: unknown) => console.error('PIN des Haupt-PCs konnte nicht übernommen werden:', e));
+  }
+  /** Neue Dateien sind auf der Platte. */
+  async function dateienDa(id: string): Promise<void> {
+    if (id === zuletztGefolgt?.produktion && !produktion) {
+      produktionenGeaendert();
+      if (!(await produktionen.existiert(id))) return;
+      abdruck = await leseAbdruck(id);
+      produktion = await produktionen.lade(id);
+      vorlagenStand++;
+      await merkeEinstellung('produktion', id);
+      setzeStand(zuletztGefolgt);
+      return;
+    }
+    await uebernehmeVonPlatte();
+  }
+
+  /** Ändert, wer von anderen Geräten aus bedienen darf. */
+  async function setzeZugriff(roh: Record<string, unknown>): Promise<void> {
+    zugriff.aendere(roh);
+    await merkeEinstellung('zugriff', zugriff.zumSpeichern());
+    // Geräte ohne Zugang sofort trennen. Ihre Oberfläche fragt dann nach der PIN.
+    for (const [ws, anfrage] of bedienplaetze) if (zugriff.pruefe(anfrage).grund) ws.close();
+    steuerleitung.trenne((anfrage) => !!zugriff.pruefe(anfrage).grund);
+    notfall.sendungGeaendert();
   }
 
   /** Ändert die vorbereiteten Grafiken der gewählten Produktion und speichert sie. */
@@ -621,7 +741,9 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
 
   // ----- Zugang -----
 
-  const istBedienung = (req: IncomingMessage) => new URL(req.url ?? '/', 'http://x').searchParams.has('bedienung');
+  const hatParameter = (req: IncomingMessage, name: string) => new URL(req.url ?? '/', 'http://x').searchParams.has(name);
+  const istBedienung = (req: IncomingMessage) => hatParameter(req, 'bedienung');
+  const nurMitlaufend = () => new HttpFehler(409, `Dieser PC läuft als Notfall-PC mit und sendet nicht. Bedient wird an „${notfall.partnerName}“, oder du drückst hier „Übernehmen“.`);
   const mitText = (z: Zugang): Zugang => (z.grund ? { grund: z.grund, fehler: GRUENDE[z.grund].fehler } : z);
 
   /** Bilderlisten lesen auch Vorlagen in der Ausgabe, und die Frage nach dem Zugang muss jeder stellen dürfen. */
@@ -655,6 +777,7 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
       produktionenGeaendert();
       await nacheinander(neuEinlesen);
     },
+    notfallUebernehmen: () => notfall.uebernimm(),
   };
 
   // ----- HTTP -----
@@ -678,6 +801,38 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
     const [bereich, a, b] = pfad;
 
     if (methode !== 'GET' && fremdeHerkunft(req)) throw new HttpFehler(403, 'Befehle von anderen Webseiten nimmt das Grafiktool nicht an.');
+
+    // Fragen des anderen PCs. Er weist sich mit einem eigenen Schlüssel aus, nicht mit der PIN.
+    if (bereich === 'notfall' && a === 'rolle' && methode === 'GET') {
+      // Ausgabeseiten des ausgefallenen PCs fragen hier nach, deshalb darf jede Seite das lesen.
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      return sendeJson(res, 200, notfall.antwort());
+    }
+    if (bereich === 'abgleich' || (bereich === 'notfall' && methode === 'POST' && (a === 'abloesen' || a === 'getrennt'))) {
+      if (!notfall.istPartner(req)) throw new HttpFehler(401, 'Das darf nur der andere PC des Notfall-Paars.');
+      if (a === 'abloesen') return sendeJson(res, 200, await notfall.abgeloest((await leseKoerper(req)).amtszeit));
+      if (a === 'getrennt') {
+        await notfall.getrennt();
+        return sendeJson(res, 200, { ok: true });
+      }
+      if (methode === 'GET' && a === 'produktionen') return sendeJson(res, 200, (await produktionen.liste()).map((p) => p.id));
+      if (methode === 'GET' && b && gueltigeKennung(b) && a === 'dateien') {
+        const ordner = produktionen.pfad(b);
+        const liste: FernDatei[] = [];
+        for (const datei of await produktionsDateien(ordner).catch(() => [])) {
+          // Zwischen Auflisten und Nachsehen kann eine Datei verschwinden.
+          const s = await fs.stat(path.join(ordner, datei)).catch(() => null);
+          if (s) liste.push({ pfad: datei, groesse: s.size, zeit: s.mtimeMs });
+        }
+        return sendeJson(res, 200, liste);
+      }
+      if (methode === 'GET' && b && gueltigeKennung(b) && a === 'datei') {
+        const datei = sichererPfad(produktionen.pfad(b), encodeURIComponent(params.get('pfad') ?? ''));
+        if (datei && (await sendeDatei(datei, res))) return;
+      }
+      throw new HttpFehler(404, 'Diese Datei gibt es nicht.');
+    }
+
     if (!istOffen(req, pfad)) {
       const z = zugriff.pruefe(req);
       if (z.grund) return sendeJson(res, GRUENDE[z.grund].status, mitText(z));
@@ -695,11 +850,8 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
       if (!istLokal(req)) throw new HttpFehler(403, 'Den Zugriff stellst du nur am Grafik-PC selbst ein.');
       if (methode === 'GET') return sendeJson(res, 200, zugriff.einstellung());
       if (methode === 'PUT') {
-        zugriff.aendere(await leseKoerper(req));
-        await merkeEinstellung('zugriff', zugriff.zumSpeichern());
-        // Geräte ohne Zugang sofort trennen. Ihre Oberfläche fragt dann nach der PIN.
-        for (const [ws, anfrage] of bedienplaetze) if (zugriff.pruefe(anfrage).grund) ws.close();
-        steuerleitung.trenne((anfrage) => !!zugriff.pruefe(anfrage).grund);
+        if (notfall.rolle === 'reserve') throw new HttpFehler(409, `Zugriff und PIN kommen von „${notfall.partnerName}“. Stelle sie dort ein.`);
+        await setzeZugriff(await leseKoerper(req));
         return sendeJson(res, 200, zugriff.einstellung());
       }
     }
@@ -713,6 +865,22 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
       else if (methode !== 'GET' || a) throw new HttpFehler(404, 'Diese Adresse gibt es nicht.');
       return sendeJson(res, 200, updates.stand());
     }
+    if (bereich === 'notfall') {
+      if (methode === 'GET' && !a) return sendeJson(res, 200, notfall.stand());
+      if (methode === 'POST' && a === 'anmelden') return sendeJson(res, 200, await notfall.nimmAn(await leseKoerper(req), req));
+      if (methode === 'POST' && a === 'uebernehmen') await notfall.uebernimm();
+      else if (methode === 'POST' && a === 'zuruecktreten') await notfall.tritZurueck();
+      else if ((methode === 'PUT' || methode === 'DELETE') && !a) {
+        if (!istLokal(req)) throw new HttpFehler(403, 'Den Notfall-PC richtest du nur an den beiden PCs selbst ein.');
+        if (methode === 'DELETE') await notfall.trenne();
+        else {
+          const k = await leseKoerper(req);
+          await notfall.richteEin(k.adresse, k.pin);
+        }
+      } else throw new HttpFehler(404, 'Diese Adresse gibt es nicht.');
+      return sendeJson(res, 200, notfall.stand());
+    }
+    if (notfall.rolle === 'reserve' && methode !== 'GET' && !AM_NOTFALL_PC.has(bereich ?? '')) throw nurMitlaufend();
 
     if (bereich === 'ausgaben' && opt.ausgaben) {
       if (methode === 'GET' && !a) return sendeJson(res, 200, opt.ausgaben.stand());
@@ -764,6 +932,7 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
       }
       if (methode === 'POST') {
         const k = await leseKoerper(req);
+        if (notfall.rolle === 'reserve' && k.befehl !== 'notfall-uebernehmen') throw nurMitlaufend();
         await fuehreAus(steuerDienste, k.befehl, typeof k.werte === 'object' && k.werte !== null ? (k.werte as Record<string, unknown>) : {});
         return sendeJson(res, 200, { ok: true });
       }
@@ -1063,6 +1232,7 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
 
   server.on('upgrade', (req, socket, kopf) => {
     const pfad = new URL(req.url ?? '/', 'http://x').pathname;
+    if (pfad === '/abgleich') return notfall.verbinde(req, socket, kopf);
     if (pfad !== '/ws' && pfad !== '/steuerung') {
       socket.destroy();
       return;
@@ -1095,6 +1265,7 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
   });
   if (produktion) opt.ausgaben?.setzeAufloesung((produktion as Produktion).aufloesung);
   opt.ausgaben?.setzeTon(ton.geraet !== null);
+  notfall.starte();
   updates?.starte();
 
   return {
@@ -1102,8 +1273,11 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
     sendung,
     produktionen,
     info,
+    sendet: () => notfall.rolle === 'haupt',
     async stoppen() {
       beobachtenBeenden();
+      await notfall.stoppe();
+      clearInterval(puls);
       clearInterval(herzschlag);
       clearTimeout(wecker);
       updates?.stoppe();

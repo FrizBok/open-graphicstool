@@ -26,11 +26,11 @@ Das Programm selbst nimmt für Tests Umgebungsvariablen: `GRAFIKTOOL_DATEN` (Ord
 
 | Ordner | Inhalt |
 |---|---|
-| `src/kern/` | Der Kern, reines Node ohne Electron: Produktionen und Vorlagen auf der Festplatte (`produktionen.ts`), Prüfung von `vorlage.json` (`vorlage.ts`), Zustand der Ebenen (`sendung.ts`), vorbereitete Grafiken (`ablauf.ts`), Countdown (`uhr.ts`), MAZen (`maz.ts`, `videodatei.ts`), Listen (`listen.ts`), Tabellen (`tabelle.ts`), Hochladen und ZIP-Import (`import.ts`, `zip.ts`), Webserver und Live-Verbindung (`server.ts`), Fernsteuerung für Companion (`steuerung.ts`, `steuerleitung.ts`), Updates (`updates.ts`) |
+| `src/kern/` | Der Kern, reines Node ohne Electron: Produktionen und Vorlagen auf der Festplatte (`produktionen.ts`), Prüfung von `vorlage.json` (`vorlage.ts`), Zustand der Ebenen (`sendung.ts`), vorbereitete Grafiken (`ablauf.ts`), Countdown (`uhr.ts`), MAZen (`maz.ts`, `videodatei.ts`), Listen (`listen.ts`), Tabellen (`tabelle.ts`), Hochladen und ZIP-Import (`import.ts`, `zip.ts`), Webserver und Live-Verbindung (`server.ts`), Fernsteuerung für Companion (`steuerung.ts`, `steuerleitung.ts`), Updates (`updates.ts`), Notfall-PC (`notfall.ts`, `kopie.ts`, `zeitversatz.ts`) |
 | `companion-modul/` | Modul für Bitfocus Companion, siehe [companion.md](companion.md) |
 | `src/main/` | Electron-Hauptprozess: startet den Kern auf Port 8090 und öffnet die Bedienoberfläche als Fenster. Dazu die Ausgabewege (`ausgaben.ts`): Bildschirme (`bildschirme.ts`, `bildschirm-wahl.ts`), NDI (`ndi/`), SDI (`sdi/`) und Ton (`ton.ts`). `update.ts` installiert neue Versionen. `unsichtbar.ts` ist das Fenster, aus dem NDI und SDI ihre Bilder bekommen |
 | `src/ui/` | Bedienoberfläche (Preact, TypeScript) |
-| `src/ausgabe/` | Ausgabeseite für OBS und vMix, dazu die Seite einer MAZ (`maz.html`, `maz.ts`) und die Regel für den Ton (`ton.ts`) |
+| `src/ausgabe/` | Ausgabeseite für OBS und vMix, dazu die Seite einer MAZ (`maz.html`, `maz.ts`) die Regel für den Ton (`ton.ts`) und die Suche nach dem PC, der sendet (`umzug.ts`) |
 | `src/start-server.ts` | Kern ohne Programmfenster |
 | `vorlagen-beispiele/` | Beispielvorlagen, werden in jede neue Produktion kopiert |
 | `scripts/build.mjs` | Baut alles mit esbuild nach `dist/` |
@@ -69,6 +69,19 @@ Das Programm selbst nimmt für Tests Umgebungsvariablen: `GRAFIKTOOL_DATEN` (Ord
 - **Ton für NDI und SDI:** `Abgriff` (`src/ausgabe/abgriff.ts`) nimmt ihn im unsichtbaren Fenster über `captureStream()` ab und reicht ihn in Stücken zu 10 ms über `ton-bruecke.ts` ins Programm. Das Fenster selbst ist stummgeschaltet. `Tonpuffer` (`src/main/tonpuffer.ts`) gleicht die Uhr des PCs an die der Karte an und hält den Ton so lange zurück, wie die Bilder in der Ausgabe warten (`Bildpuffer.wartezeit`, laufend gemessen), dazu 60 ms Vorsprung des Tons aus dem Fenster. `test/electron/versatz.ts` misst, ob Bild und Ton zusammenpassen.
 - Chromium gibt den Ton eines Videos nur an den letzten `captureStream()` weiter. Je Video und Seite darf es deshalb nur einen geben: Für NDI und SDI misst `Abgriff` die Lautstärke selbst mit.
 - `Messer` (`src/ausgabe/messer.ts`) misst links und rechts über `captureStream()`, ohne in die Wiedergabe einzugreifen. In „Live“ zeigt das Tonmeter, was die Ausgaben melden (Nachricht `pegel` mit `werte`, 1 = Vollaussteuerung, nur an Bedienplätze). In „Vorbereiten“ misst die Bedienung ihre eigene Vorschau.
+
+## Notfall-PC
+
+- Zwei Kerne bilden ein Paar. Jeder hat eine Rolle, `haupt` (sendet) oder `reserve` (läuft mit), gespeichert unter `notfall` in `einstellungen.json`. Ohne zweiten PC ist die Rolle immer `haupt`.
+- **Regel:** Nichts geht von selbst auf Sendung oder von der Sendung, solange ein Mensch es noch nicht entschieden hat. Einzige Ausnahme: Ein PC, der seit seinem Start nichts gesendet hat und einen Partner mit höherer Amtszeit findet, läuft mit. Die **Amtszeit** zählt bei jeder Übernahme hoch.
+- **Einrichten:** Der Notfall-PC meldet sich einmal mit `POST /api/notfall/anmelden` an, dafür gelten die PIN-Regeln. Dabei vereinbaren beide einen Schlüssel (Kopfzeile `X-Grafiktool-Partner`), der danach unabhängig von der PIN gilt.
+- **Abgleich:** Der Notfall-PC hält den WebSocket `/abgleich` offen. Darüber kommt bei jeder Änderung der ganze Stand der Sendung, und alle 500 ms misst er den Unterschied der Uhren. `zeitversatz.ts` rechnet Countdowns und MAZen auf die eigene Uhr um. Nach 3 Sekunden Stille gilt die Verbindung als unterbrochen.
+- **Dateien:** `kopie.ts` vergleicht Größe und Änderungszeit und lädt über `/api/abgleich/…`, kleine Dateien sofort, große nebenher und gebremst. `.abgleich.json` in jeder Produktion merkt sich, was kopiert ist. Gelöscht wird nur, was selbst kopiert wurde. Alles andere landet vor dem Ersetzen in „Sicherungen“.
+- **Ausgaben:** `/ws` liefert auf dem Notfall-PC keine Ebenen, nur `/ws?vorschau` und `/ws?bedienung` zeigen den Stand. Bildschirm, NDI, SDI und Ton brauchen deshalb keine eigene Regel. Schreibende Befehle beantwortet er mit 409, Ausnahmen stehen in `AM_NOTFALL_PC` (`server.ts`).
+- **Wechsel:** Jede Nachricht `zustand` nennt unter `ausweich` die Adressen des anderen PCs. Schweigt der Kern (`PULS`, `STILLE` in `typen.ts`) oder meldet er `reserve`, fragt die Ausgabeseite dort `GET /api/notfall/rolle` und lädt sich von dort neu, sobald er sendet. Die eigenen Fenster des Programms und die Vorschau bleiben immer bei ihrem PC.
+- **Befehle:** `GET`, `PUT` (`adresse`, `pin`) und `DELETE /api/notfall`, `POST /api/notfall/uebernehmen` und `…/zuruecktreten`. Einrichten und Trennen geht nur an den PCs selbst.
+- Ändern sich die Nachrichten zwischen den PCs so, dass ältere Versionen sie falsch verstehen, `FORMAT` in `notfall.ts` hochzählen.
+- Zum Ausprobieren auf einem PC: `node dist/server.cjs` zweimal mit eigenem `--produktionen`, `--einstellungen`, `--port` und `--name` starten.
 
 ## Ausgabe auf Bildschirme, SDI und NDI
 

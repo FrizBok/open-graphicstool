@@ -12,9 +12,10 @@ export interface Server {
 }
 
 /** Startet den gebauten Server (dist/server.cjs) als eigenen Prozess, so wie ihn auch das Programm benutzt. */
-export function starteServer(produktionen: string, weitere: string[] = []): Promise<Server> {
+export function starteServer(produktionen: string, weitere: string[] = [], umgebung: Record<string, string> = {}): Promise<Server> {
   const prozess = spawn(process.execPath, [path.join(WURZEL, 'dist', 'server.cjs'), '--produktionen', produktionen, '--port', '0', '--host', '127.0.0.1', '--beispiel-produktion', ...weitere], {
     stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, ...umgebung },
   });
   return new Promise((ok, fehler) => {
     let ausgabe = '';

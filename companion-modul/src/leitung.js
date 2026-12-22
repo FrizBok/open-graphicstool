@@ -1,8 +1,10 @@
 // Verbindung zum Grafiktool. Liest über den WebSocket /steuerung mit und verbindet sich nach einem Abbruch von selbst neu.
 // Ohne Companion benutzbar, damit sie sich einzeln testen lässt.
 
-/** So lange darf das Grafiktool schweigen. Es schickt alle 4 Sekunden ein Lebenszeichen. */
+/** So lange darf das Grafiktool schweigen. Vor Version 0.10 schickt es nur alle 4 Sekunden ein Lebenszeichen. */
 const STILLE = 12000
+/** Ab Version 0.10 kommt es jede Sekunde. Daran hängt, wie schnell der Notfall-PC an der Reihe ist. */
+const STILLE_NEU = 4000
 const HOECHSTE_WARTEZEIT = 5000
 /**
  * Wartezeit, wenn das Grafiktool den Zugang ablehnt. Nach fünf falschen PINs sperrt es für 30 Sekunden,
@@ -28,6 +30,7 @@ export function verbinde({ adresse, pin = '', beiNachricht, beiStatus, stille = 
 	function starte() {
 		let offen = false
 		let erledigt = false
+		let geduld = stille
 		const dieser = (ws = new WebSocket(`ws://${adresse}/steuerung${pin ? `?pin=${encodeURIComponent(pin)}` : ''}`))
 		const ende = (grund, abgelehnt) => {
 			if (erledigt || beendet) return
@@ -44,7 +47,7 @@ export function verbinde({ adresse, pin = '', beiNachricht, beiStatus, stille = 
 		}
 		const warte = () => {
 			clearTimeout(wecker)
-			wecker = setTimeout(() => ende(`Das Grafiktool unter ${adresse} antwortet nicht.`), stille)
+			wecker = setTimeout(() => ende(`Das Grafiktool unter ${adresse} antwortet nicht.`), geduld)
 		}
 		warte()
 		dieser.onopen = () => {
@@ -63,6 +66,7 @@ export function verbinde({ adresse, pin = '', beiNachricht, beiStatus, stille = 
 			} catch {
 				return
 			}
+			if (n?.art === 'rolle') geduld = Math.min(stille, STILLE_NEU)
 			if (n?.art && n.art !== 'puls') beiNachricht(n)
 		}
 		// Eine abgelehnte Verbindung meldet Node je nach Version mit "error", mit "close" oder mit beidem.
@@ -96,6 +100,25 @@ async function frageZugang(adresse, pin) {
 	} catch {
 		return null
 	}
+}
+
+/**
+ * Fragt mehrere Adressen, ob dort ein Grafiktool sendet ("haupt") oder nur mitläuft ("reserve").
+ * @returns {Promise<{ adresse: string, rolle: string, partner: string | null }[]>} nur die, die antworten
+ */
+export async function frageRollen(adressen) {
+	const antworten = await Promise.all(
+		adressen.map(async (adresse) => {
+			try {
+				const res = await fetch(`http://${adresse}/api/notfall/rolle`, { signal: AbortSignal.timeout(1500) })
+				const a = await res.json()
+				return a.rolle ? { adresse, rolle: a.rolle, partner: a.partner ?? null } : null
+			} catch {
+				return null
+			}
+		}),
+	)
+	return antworten.filter((a) => a)
 }
 
 /** Schickt einen Befehl. Lehnt das Grafiktool ihn ab, kommt dessen Meldung als Fehler zurück. */

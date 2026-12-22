@@ -8,10 +8,11 @@
 //           /ausgabe?vorschau   für den Monitor in der Bedienoberfläche (zeigt Verbindungsfehler an)
 
 import { MAZ_ID } from '../kern/maz.ts';
-import type { EbeneAusgabe, Produktion, ZustandNachricht } from '../kern/typen.ts';
+import { STILLE, type Ausweich, type EbeneAusgabe, type Produktion, type ZustandNachricht } from '../kern/typen.ts';
 import { datenFuerVorlage } from './daten.ts';
 import { Gleichlauf } from './gleichlauf.ts';
 import { Tonregie, type TonSeite } from './ton.ts';
+import { sendenderPc } from './umzug.ts';
 
 type Befehl = 'update' | 'play' | 'stop' | 'next' | 'sofort';
 /** Die Funktionen, die eine Vorlage bereitstellt. Alle sind freiwillig, update und play erwartet. */
@@ -62,7 +63,8 @@ let breite = 1920;
 let hoehe = 1080;
 let produktionId: string | null = null;
 let produktion: Produktion | null = null;
-let ersterZustand = true;
+/** Nach dem Laden der Seite und nach einer Übernahme erscheint alles stehend, danach mit Animation. */
+let stehend = true;
 let verbindung: WebSocket | null = null;
 const anzeigen = new Map<number, Anzeige>();
 
@@ -264,8 +266,7 @@ function anwenden(n: ZustandNachricht): void {
     einpassen();
   }
 
-  // Nach dem Laden der Seite erscheint alles stehend, danach mit Animation.
-  const mitAnimation = !ersterZustand;
+  const mitAnimation = !stehend;
   const soll = new Map(n.ebenen.filter((e) => nurEbene === null || e.ebene === nurEbene).map((e) => [e.ebene, e]));
 
   for (const a of [...anzeigen.values()]) {
@@ -299,31 +300,95 @@ function anwenden(n: ZustandNachricht): void {
   for (const [nr, e] of soll) {
     if (!anzeigen.has(nr)) einblenden(e, mitAnimation, 0);
   }
-  ersterZustand = false;
+  stehend = false;
+}
+
+// ----- Notfall-PC: Die Seite folgt dem PC, der sendet -----
+
+/** Die eigenen Fenster des Programms und der Monitor der Bedienung gehören fest zu ihrem PC. */
+const kannUmziehen = !fensterArt && !vorschau;
+/** Abstand der Fragen, sobald dieser PC schweigt oder das Senden abgegeben hat. */
+const FRAGE_PAUSE = 300;
+/** So lange bleiben die Grafiken nach dem Abgeben höchstens stehen, damit beim Umzug keine Lücke entsteht. */
+const UMZUG_ZEITLIMIT = 3000;
+let ausweich: Ausweich | null = null;
+let reserve = false;
+let sucht = false;
+
+/** Fragt den anderen PC, ob er jetzt sendet, bis dieser hier wieder da ist. */
+async function sucheSendenden(): Promise<void> {
+  if (sucht) return;
+  sucht = true;
+  while (ausweich && (reserve || !verbindung || verbindung.readyState !== WebSocket.OPEN)) {
+    const ziel = await sendenderPc(ausweich);
+    if (ziel) {
+      location.replace(`http://${ziel}${location.pathname}${location.search}`);
+      return;
+    }
+    await new Promise((ok) => setTimeout(ok, FRAGE_PAUSE));
+  }
+  sucht = false;
+}
+
+function leeren(): void {
+  for (const a of [...anzeigen.values()]) ausblenden(a, true);
+}
+
+let dunkel: ReturnType<typeof setTimeout> | undefined;
+function empfange(n: ZustandNachricht): void {
+  ausweich = kannUmziehen ? n.ausweich ?? null : null;
+  const jetztReserve = n.rolle === 'reserve' && !vorschau;
+  if (jetztReserve) {
+    if (!reserve) {
+      reserve = true;
+      if (ausweich && anzeigen.size > 0) dunkel = setTimeout(leeren, UMZUG_ZEITLIMIT);
+      else leeren();
+    }
+    stehend = true;
+    void sucheSendenden();
+    return;
+  }
+  reserve = false;
+  clearTimeout(dunkel);
+  anwenden(n);
 }
 
 // ----- Verbindung zum Kern, mit automatischem Wiederverbinden -----
 
 let wartezeit = 500;
 function verbinden(): void {
-  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws${vorschau ? '?vorschau' : ''}`);
   verbindung = ws;
+  let letzte = 0;
+  let zu = false;
+  const verloren = () => {
+    if (zu) return;
+    zu = true;
+    clearInterval(waechter);
+    ws.close();
+    // Die Grafiken bleiben stehen. In OBS erscheint kein Hinweis, nur im Vorschau-Monitor.
+    if (vorschau) hinweis.hidden = false;
+    verbindung = null;
+    setTimeout(verbinden, wartezeit);
+    wartezeit = Math.min(wartezeit * 2, ausweich ? 1000 : 5000);
+    void sucheSendenden();
+  };
+  // Ein PC ohne Strom oder mit gezogenem Kabel meldet sich nicht ab, er schweigt nur noch.
+  const waechter = setInterval(() => {
+    if (letzte && performance.now() - letzte > STILLE) verloren();
+  }, 500);
   ws.addEventListener('open', () => {
     wartezeit = 500;
     hinweis.hidden = true;
     ton.melde();
   });
   ws.addEventListener('message', (ev) => {
+    if (zu) return;
+    letzte = performance.now();
     const n = JSON.parse(String(ev.data)) as { art: string };
-    if (n.art === 'zustand') anwenden(n as ZustandNachricht);
+    if (n.art === 'zustand') empfange(n as ZustandNachricht);
   });
-  ws.addEventListener('close', () => {
-    // Die Grafiken bleiben stehen. In OBS erscheint kein Hinweis, nur im Vorschau-Monitor.
-    if (vorschau) hinweis.hidden = false;
-    verbindung = null;
-    setTimeout(verbinden, wartezeit);
-    wartezeit = Math.min(wartezeit * 2, 5000);
-  });
+  ws.addEventListener('close', verloren);
 }
 
 einpassen();

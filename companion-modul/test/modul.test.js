@@ -35,7 +35,7 @@ const host = {
 	setPresetDefinitions: (s, p) => Object.assign(c, { struktur: s, tasten: p }),
 	setCompositeElementDefinitions: () => {},
 	updateFeedbackValues: (w) => w.forEach((x) => (c.werte[x.id] = x.value)),
-	saveConfig: () => {},
+	saveConfig: (config) => (c.gemerkt = config),
 }
 
 const warte = async (bedingung, was) => {
@@ -246,6 +246,53 @@ test('PIN am echten Grafiktool, von einem anderen Gerät aus', async (t) => {
 
 	await stelle({ modus: 'aus' })
 	await warte(() => c.variablen.verbunden !== 'ja' && /ausgeschaltet/.test(c.status.at(-1)[1] ?? ''), 'Bedienung ausgeschaltet')
+})
+
+test('Notfall-PC: Fällt der Grafik-PC aus, wechselt das Modul dorthin, übernimmt auf Tastendruck und findet nach einem Neustart wieder hin', async (t) => {
+	const kerne = {}
+	const starte = async (name, p = 0) => {
+		const k = await starteKern({ produktionenOrdner: path.join(ordner, name), oberflaecheOrdner: ordner, beispielOrdner: path.join(WURZEL, 'vorlagen-beispiele'), beispielProduktion: name === 'Regie', einstellungenDatei: path.join(ordner, `${name}.json`), port: p, host: '127.0.0.1', version: 'test', pcName: name })
+		return (kerne[name] = k)
+	}
+	const regie = (await starte('Regie')).port
+	const ersatz = (await starte('Ersatz')).port
+	t.after(async () => {
+		await instanz.configUpdateAndLabel('grafik', { host: '127.0.0.1', port: String(port) }, {})
+		await warte(() => c.variablen.verbunden === 'ja' && c.status.at(-1)[0] === 'ok', 'zurück beim ersten Grafiktool')
+		for (const k of Object.values(kerne)) await k.stoppen()
+	})
+	const frage = async (p, pfad, methode = 'GET', koerper) => (await fetch(`http://127.0.0.1:${p}/api/${pfad}`, { method: methode, body: koerper && JSON.stringify(koerper) })).json()
+	const config = { host: '127.0.0.1', port: String(regie) }
+	await instanz.configUpdateAndLabel('grafik', config, {})
+	await warte(() => c.variablen.notfall === 'Kein Notfall-PC', 'verbunden')
+	const { id } = await frage(regie, 'eintraege', 'POST', { vorlage: 'bauchbinde', daten: { name: 'Läuft' } })
+
+	await frage(ersatz, 'notfall', 'PUT', { adresse: `127.0.0.1:${regie}` })
+	await warte(() => c.variablen.notfall === 'Notfall-PC bereit', 'Notfall-PC bereit')
+	assert.equal(c.gemerkt?.notfall, `127.0.0.1:${ersatz}`, 'das Modul merkt sich die Adresse')
+	const leuchtet = await beobachte(`grafik-${id}`)
+	await druecke(`grafik-${id}`)
+	await warte(() => leuchtet() === true, 'auf Sendung')
+	await druecke('notfall')
+	assert.match(c.variablen.letzter_fehler, /Haupt-PC sendet/, 'im laufenden Betrieb reißt niemand aus Versehen die Sendung um')
+
+	await kerne.Regie.stoppen()
+	await warte(() => c.variablen.notfall === 'Übernehmen', 'am Notfall-PC')
+	assert.equal(leuchtet(), false, 'der Notfall-PC sendet noch nicht')
+	const wartet = await beobachte('notfall')
+	await warte(() => wartet() === true, 'die Taste meldet sich')
+	await druecke('notfall')
+	await warte(() => leuchtet() === true && c.variablen.verbunden === 'ja', 'übernommen')
+	assert.match(c.status.at(-1)[1], new RegExp(String(ersatz)), 'der Status nennt den anderen PC')
+
+	// Companion wird neu gestartet, und der frühere Haupt-PC läuft inzwischen selbst nur mit.
+	await starte('Regie', regie)
+	await warte(async () => (await frage(regie, 'notfall/rolle')).rolle === 'reserve', 'Regie läuft mit')
+	await instanz.configUpdateAndLabel('grafik', c.gemerkt, {})
+	await warte(() => c.status.at(-1)[1]?.includes(String(ersatz)) && leuchtet() === true, 'gleich beim PC, der sendet')
+	await druecke('alles-aus')
+	await warte(() => leuchtet() === false, 'die Tasten wirken dort')
+	assert.equal(kerne.Ersatz.sendung.stand().ebenen.length, 0)
 })
 
 test('Beschriftung: Variablen mit Ersatztext, fester Text bleibt Text', () => {

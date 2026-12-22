@@ -56,7 +56,9 @@ time, input[type='number'], input[type='time'], .schritt .stand { font-variant-n
 .pkt::before { margin: 0; }
 .warnung { color: var(--text); font-weight: 550; text-decoration: underline; text-decoration-color: var(--rand); text-underline-offset: 4px; }
 .warnung:hover { text-decoration-color: var(--text); }
-.getrennt { flex: none; padding: 12px 20px; background: var(--text); color: #1b1c1e; font-weight: 550; }
+.getrennt { flex: none; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 24px; min-height: 48px; padding: 6px 20px; background: var(--text); color: #1b1c1e; font-weight: 550; }
+.getrennt > p { flex: 0 1 auto; }
+.getrennt .knopf { color: var(--text); }
 .flaeche { flex: 1; min-height: 0; display: grid; }
 .flaeche[inert] { opacity: 0.45; }
 main { min-height: 0; display: grid; }
@@ -359,6 +361,25 @@ label.knopf[aria-disabled='true'] { opacity: 0.45; cursor: default; }
 .mitqr { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 24px; align-items: start; margin-top: 8px; }
 .mitqr .qr { width: 100%; border-radius: 6px; }
 
+/* ----- Notfall-PC ----- */
+#mitlaufen { grid-template-columns: minmax(0, 460px) minmax(0, 640px); gap: 28px 64px; align-content: start; justify-content: center; padding: 7vh 28px 28px; overflow-y: auto; }
+#mitlaufen .sendebild { align-self: start; border-radius: 4px; max-width: calc(56vh * var(--verhaeltnis)); }
+.uebernehmen { display: block; width: 100%; min-height: 84px; padding: 14px 20px; border-radius: 8px; background: var(--hoch); }
+.uebernehmen:hover:enabled { background: #3b3e43; }
+.uebernehmen b { display: block; font-size: 22px; font-weight: 700; }
+.uebernehmen small { font-size: 14px; color: var(--leise); }
+.uebernehmen.bereit { background: var(--text); color: #1b1c1e; }
+.uebernehmen.bereit:hover:enabled { background: #fff; }
+.uebernehmen.bereit small { color: #55585d; }
+.uebernehmen:disabled { opacity: 0.6; }
+.pfad { overflow-wrap: anywhere; user-select: all; }
+.nebeneinander.oben { align-items: flex-end; }
+.nebeneinander > .feld.kurz { flex: 0 0 140px; }
+.wege { margin: 0; padding-left: 20px; display: grid; gap: 10px; max-width: 74ch; }
+.wege li::marker { color: var(--leise); }
+.wege + p, .thema section > p + .adresse, .thema .adresse + .adresse { margin-top: 12px; }
+.knopfreihe > .still:first-child { margin-left: -8px; }
+
 /* ----- Meldungen ----- */
 .meldungen { position: fixed; inset: auto auto 20px 50%; transform: translateX(-50%); margin: 0; padding: 0; border: 0; background: none; overflow: visible; width: min(560px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 8px; }
 .meldungen:not(:popover-open) { display: none; }
@@ -409,6 +430,7 @@ label.knopf[aria-disabled='true'] { opacity: 0.45; cursor: default; }
   .thema > header { padding: 14px 16px 10px; }
   .thema > .innen { padding: 0 16px 20px; }
   .weg { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  #mitlaufen { padding: 20px 14px; gap: 24px; }
   .adresse > div > span { white-space: normal; overflow-wrap: anywhere; font-size: 15px; }
   .mitqr { grid-template-columns: minmax(0, 1fr); }
   .mitqr .qr { width: 180px; }

@@ -13,6 +13,8 @@ const { values } = parseArgs({
     port: { type: 'string' },
     host: { type: 'string' },
     einstellungen: { type: 'string' },
+    /** Name dieses PCs für den Notfall-PC, sonst der Name im System. */
+    name: { type: 'string' },
     'ohne-beispiele': { type: 'boolean' },
     'beispiel-produktion': { type: 'boolean' },
   },
@@ -30,6 +32,7 @@ async function main(): Promise<void> {
     port: values.port !== undefined ? Number(values.port) : STANDARD_PORT,
     host: values.host ?? '0.0.0.0',
     version: __VERSION__,
+    pcName: values.name,
   });
 
   console.log(`Offline-Grafiktool ${__VERSION__} läuft.`);
