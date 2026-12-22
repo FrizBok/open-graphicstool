@@ -36,8 +36,31 @@ after(async () => {
   await t?.weg();
 });
 
-async function oeffne(frage: string): Promise<Page> {
+/** Neue Seite, die mitschreibt, wann der Testrechner selbst gestockt hat. */
+async function neueSeite(): Promise<Page> {
   const seite = await (await kontext()).newPage();
+  await seite.addInitScript(() => {
+    if (window !== top) return;
+    const haenger: { wann: number; dauer: number }[] = [];
+    (window as unknown as { haenger: typeof haenger }).haenger = haenger;
+    let zuletzt = Date.now();
+    setInterval(() => {
+      const jetzt = Date.now();
+      if (jetzt - zuletzt > 100) haenger.push({ wann: jetzt, dauer: jetzt - zuletzt - 20 });
+      zuletzt = jetzt;
+    }, 20);
+  });
+  return seite;
+}
+/**
+ * So lange stand der Browser seit `seit` insgesamt still, in Millisekunden. Bei jedem Hänger bleibt das Video stehen, die Uhr läuft weiter.
+ * Danach holt es auf, mit Ton absichtlich langsam. Um diese Zeit darf es deshalb zusätzlich abweichen. Auf einem ruhigen Rechner ist sie 0.
+ */
+const gestockt = (seite: Page, seit: number) =>
+  seite.evaluate((s) => (window as unknown as { haenger: { wann: number; dauer: number }[] }).haenger.reduce((n, h) => n + (h.wann >= s ? h.dauer : 0), 0), seit);
+
+async function oeffne(frage: string): Promise<Page> {
+  const seite = await neueSeite();
   seite.on('pageerror', (e) => fehler.push(e.message));
   await seite.goto(`${server.url}/ausgabe${frage}`);
   return seite;
@@ -74,7 +97,8 @@ test('MAZ läuft in allen Ausgaben an derselben Stelle, hörbar nur in OBS', asy
   const m = (await maz())!;
   for (const [name, seite] of Object.entries({ obs, hdmi, maske })) {
     const ab = await abweichung(seite, m, true);
-    assert.ok(Math.abs(ab) < 120, `${name} weicht ${Math.round(ab)} ms ab`);
+    const stand = await gestockt(seite, m.start!);
+    assert.ok(Math.abs(ab) < 120 + stand, `${name} weicht ${Math.round(ab)} ms ab, der Rechner stockte ${stand} ms`);
   }
   assert.deepEqual([(await film(obs)).stumm, (await film(hdmi)).stumm, (await film(maske)).stumm], [false, true, true]);
 
@@ -85,6 +109,7 @@ test('MAZ läuft in allen Ausgaben an derselben Stelle, hörbar nur in OBS', asy
   await warte(900);
   const spaet = await oeffne('');
   await bis(async () => !(await film(spaet)).steht);
+  const eingestiegen = Date.now();
   await warte(500);
   const proben: number[] = [];
   for (let i = 0; i < 9; i++) {
@@ -92,7 +117,8 @@ test('MAZ läuft in allen Ausgaben an derselben Stelle, hörbar nur in OBS', asy
     await warte(60);
   }
   const mitte = [...proben].sort((a, b) => a - b)[4]!;
-  assert.ok(Math.abs(mitte) < 70, `später geöffnet, weicht ab: ${proben.join(', ')} ms`);
+  const stand = await gestockt(spaet, eingestiegen);
+  assert.ok(Math.abs(mitte) < 70 + stand, `später geöffnet, weicht ab: ${proben.join(', ')} ms, der Rechner stockte ${stand} ms`);
 
   await bediene('pause');
   await bediene('springen', { sekunden: 1.5 });
@@ -100,7 +126,8 @@ test('MAZ läuft in allen Ausgaben an derselben Stelle, hörbar nur in OBS', asy
   await bis(async () => (await farben(obs, [[960, 540]]))[0]![1]! > 200 || null);
   await bediene('start');
   await warte(700);
-  assert.ok(Math.abs(await abweichung(obs, (await maz())!, true)) < 120);
+  const weiter = (await maz())!;
+  assert.ok(Math.abs(await abweichung(obs, weiter, true)) < 120 + (await gestockt(obs, weiter.start!)));
   for (const s of [hdmi, maske, spaet]) await s.context().close();
   await aus();
   assert.deepEqual(fehler, []);
@@ -111,7 +138,7 @@ test('Hängt ein Video beim Start, ist es eine Sekunde später wieder an der ric
   type Probe = { nach: number; jetzt: number; stelle: number };
   const seiten = await Promise.all(
     ['?fenster=schwarz', ''].map(async (frage) => {
-      const seite = await (await kontext()).newPage();
+      const seite = await neueSeite();
       // 300 ms nach dem Start zurück auf Anfang, danach mitschreiben, wo das Video steht.
       await seite.addInitScript(() => {
         const haenge = (e: Event) => {
@@ -139,7 +166,8 @@ test('Hängt ein Video beim Start, ist es eine Sekunde später wieder an der ric
     });
     const verlauf = proben.map((p) => [Math.round(p.nach), Math.round(p.stelle - mazPosition(m, false, p.jetzt))] as const);
     const danach = verlauf.filter(([nach]) => nach >= 1000 && nach <= 1400).map(([, ab]) => Math.abs(ab)).sort((a, b) => a - b);
-    assert.ok(danach[danach.length >> 1]! < 70, `${name}: ${verlauf.map((v) => v.join(':')).join(' ')}`);
+    const stand = await gestockt(seiten[i]!, m.start!);
+    assert.ok(danach[danach.length >> 1]! < 70 + stand, `${name}, der Rechner stockte ${stand} ms: ${verlauf.map((v) => v.join(':')).join(' ')}`);
   }
   for (const s of seiten) await s.context().close();
 });
