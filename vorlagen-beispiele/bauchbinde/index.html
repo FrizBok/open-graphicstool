@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Bauchbinde</title>
+<link rel="stylesheet" href="schrift/schrift.css">
+<style>
+  /* Gestaltet für 1920 × 1080. Bewegung nur mit transform und opacity.
+     Die Fläche ist ohne Unschärfe lesbar: Das Kamerabild liegt in OBS hinter dieser Seite und lässt sich hier nicht weichzeichnen. */
+  html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: transparent; }
+  body { font-family: Archivo, sans-serif; color: #f2efe9; --akzent: #2fd4ec; }
+
+  .binde { position: absolute; left: 112px; right: 112px; bottom: 104px; display: flex; justify-content: flex-start; }
+  .binde.mitte { justify-content: center; text-align: center; }
+  .binde.rechts { justify-content: flex-end; text-align: right; }
+  .karte { box-sizing: border-box; max-width: 1696px; padding: 28px 44px 30px 36px; border-radius: 28px; background: rgba(20, 18, 16, .88); border: 1px solid rgba(242, 239, 233, .16); }
+  .mitte .karte { padding: 28px 44px 30px; }
+  .rechts .karte { padding: 28px 36px 30px 44px; }
+  .bezeichnung, .name, .funktion { display: block; white-space: nowrap; }
+  .bezeichnung { font: 500 22px/1.2 'JetBrains Mono', monospace; letter-spacing: .12em; text-transform: uppercase; color: var(--akzent); margin-bottom: 12px; }
+  .name { font-weight: 700; font-size: 64px; line-height: 1; letter-spacing: -.035em; }
+  .funktion { font-size: 28px; line-height: 1.25; color: #d6d1c8; margin-top: 10px; }
+  .ohne-bezeichnung .bezeichnung, .ohne-funktion .funktion { display: none; }
+
+  /* Ausblenden: alles gemeinsam und schnell. */
+  .karte { opacity: 0; transform: translateY(36px); transition: opacity .3s ease-in, transform .35s ease-in; }
+  .bezeichnung, .name, .funktion { opacity: 0; transform: translateY(18px); transition: opacity .2s ease-in, transform .3s ease-in; }
+  /* Einblenden: zuerst die Fläche, dann die Zeilen. */
+  .an .karte { opacity: 1; transform: none; transition: opacity .35s ease-out, transform .6s cubic-bezier(.2, .8, .2, 1); }
+  .an .bezeichnung, .an .name, .an .funktion { opacity: 1; transform: none; transition: opacity .4s ease-out .12s, transform .6s cubic-bezier(.2, .8, .2, 1) .12s; }
+  .an .name { transition-delay: .18s; }
+  .an .funktion { transition-delay: .26s; }
+  .ohne-animation, .ohne-animation * { transition: none !important; }
+</style>
+</head>
+<body>
+<div class="binde" id="binde">
+  <div class="karte">
+    <span class="bezeichnung" id="bezeichnung"></span>
+    <span class="name" id="name"></span>
+    <span class="funktion" id="funktion"></span>
+  </div>
+</div>
+<script>
+'use strict';
+// Befehle des Grafiktools: update(daten), play(), stop(), next(), sofort().
+const binde = document.getElementById('binde');
+const PLATZ = 1696 - 82; // Kartenbreite minus Innenabstand und Rahmen
+const schriften = Promise.all(['700 64px Archivo', '400 28px Archivo', '500 20px "JetBrains Mono"'].map((f) => document.fonts.load(f))).catch(() => {});
+let daten = {};
+let soll = false;
+
+function lies(d) {
+  if (typeof d === 'string') { try { return JSON.parse(d); } catch (e) { return {}; } }
+  return d || {};
+}
+
+/** Lange Zeilen: erst schmaler setzen, dann kleiner, damit nichts aus dem Bild läuft. */
+function passeEin(id, groesse) {
+  const el = document.getElementById(id);
+  el.style.fontStretch = '';
+  el.style.fontSize = '';
+  for (const breite of ['87%', '75%', '62%']) {
+    if (el.scrollWidth <= PLATZ) return;
+    el.style.fontStretch = breite;
+  }
+  if (el.scrollWidth > PLATZ) el.style.fontSize = Math.floor(groesse * PLATZ / el.scrollWidth) + 'px';
+}
+
+function zeichne() {
+  for (const id of ['bezeichnung', 'name', 'funktion']) document.getElementById(id).textContent = daten[id] || '';
+  binde.classList.toggle('ohne-bezeichnung', !String(daten.bezeichnung || '').trim());
+  binde.classList.toggle('ohne-funktion', !String(daten.funktion || '').trim());
+  binde.classList.toggle('mitte', daten.ausrichtung === 'mitte');
+  binde.classList.toggle('rechts', daten.ausrichtung === 'rechts');
+  if (/^#[0-9a-f]{6}$/i.test(daten.akzent || '')) document.body.style.setProperty('--akzent', daten.akzent);
+  passeEin('name', 64);
+  passeEin('funktion', 28);
+}
+
+window.update = function (d) {
+  daten = Object.assign({}, daten, lies(d));
+  zeichne();
+  schriften.then(zeichne); // Breite noch einmal messen, sobald die Schrift geladen ist
+};
+
+window.play = async function () {
+  soll = true;
+  await schriften;
+  if (!soll) return;
+  binde.offsetWidth;
+  binde.classList.add('an');
+};
+
+window.stop = function () {
+  soll = false;
+  binde.classList.remove('an');
+};
+
+window.next = function () {};
+
+// Sofort stehend zeigen, zum Beispiel nach dem Neuladen der Ausgabe.
+window.sofort = function () {
+  soll = true;
+  binde.classList.add('ohne-animation', 'an');
+  binde.offsetWidth;
+  binde.classList.remove('ohne-animation');
+};
+</script>
+</body>
+</html>

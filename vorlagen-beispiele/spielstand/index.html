@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Spielstand</title>
+<link rel="stylesheet" href="schrift/schrift.css">
+<style>
+  /* Gestaltet für 1920 × 1080. Bewegung nur mit transform und opacity. */
+  html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: transparent; }
+  body { font-family: Archivo, sans-serif; color: #f2efe9; --akzent: #2fd4ec; }
+
+  .stand { position: absolute; left: 112px; top: 72px; display: flex; align-items: center; padding: 8px; border-radius: 999px; background: rgba(20, 18, 16, .88); border: 1px solid rgba(242, 239, 233, .16); white-space: nowrap; }
+  .team { font-weight: 700; font-size: 34px; line-height: 1.3; padding: 8px 26px; letter-spacing: -.01em; }
+  .punkte { display: flex; font: 600 36px/1.3 'JetBrains Mono', monospace; background: var(--akzent); color: #14110c; border-radius: 999px; padding: 8px 24px; font-variant-numeric: tabular-nums; }
+  .punkte span { display: inline-block; }
+  .punkte .neu { animation: neu .5s cubic-bezier(.2, .8, .2, 1); }
+  @keyframes neu { 0% { transform: scale(1.5); } 100% { transform: scale(1); } }
+  .info { font: 400 24px/1.3 'JetBrains Mono', monospace; color: #c9c4bb; padding: 0 24px 0 2px; font-variant-numeric: tabular-nums; }
+  .ohne-info .info { display: none; }
+
+  .stand { opacity: 0; transform: translateY(-40px); transition: opacity .3s ease-in, transform .35s ease-in; }
+  .an .stand { opacity: 1; transform: none; transition: opacity .35s ease-out, transform .6s cubic-bezier(.2, .8, .2, 1); }
+  .ohne-animation, .ohne-animation * { transition: none !important; animation: none !important; }
+</style>
+</head>
+<body>
+<div id="wurzel">
+  <div class="stand">
+    <span class="team" id="heim"></span>
+    <span class="punkte"><span id="heimPunkte">0</span><span>:</span><span id="gastPunkte">0</span></span>
+    <span class="team" id="gast"></span>
+    <span class="info" id="info"></span>
+  </div>
+</div>
+<script>
+'use strict';
+// Befehle des Grafiktools: update(daten), play(), stop(), next(), sofort().
+const wurzel = document.getElementById('wurzel');
+const schriften = Promise.all(['700 34px Archivo', '600 36px "JetBrains Mono"', '400 20px "JetBrains Mono"'].map((f) => document.fonts.load(f))).catch(() => {});
+let daten = {};
+let soll = false;
+
+function lies(d) {
+  if (typeof d === 'string') { try { return JSON.parse(d); } catch (e) { return {}; } }
+  return d || {};
+}
+
+function setzePunkte(id, wert) {
+  const el = document.getElementById(id);
+  const text = String(wert === undefined || wert === '' ? 0 : wert);
+  if (el.textContent === text) return;
+  el.textContent = text;
+  // Kurzer Hüpfer, wenn sich der Stand auf Sendung ändert.
+  el.classList.remove('neu');
+  el.offsetWidth;
+  el.classList.add('neu');
+}
+
+function zeichne() {
+  document.getElementById('heim').textContent = daten.heim || '';
+  document.getElementById('gast').textContent = daten.gast || '';
+  setzePunkte('heimPunkte', daten.heimPunkte);
+  setzePunkte('gastPunkte', daten.gastPunkte);
+  if (/^#[0-9a-f]{6}$/i.test(daten.akzent || '')) document.body.style.setProperty('--akzent', daten.akzent);
+  document.getElementById('info').textContent = daten.info || '';
+  wurzel.classList.toggle('ohne-info', !String(daten.info || '').trim());
+}
+
+window.update = function (d) {
+  daten = Object.assign({}, daten, lies(d));
+  zeichne();
+};
+
+window.play = async function () {
+  soll = true;
+  await schriften;
+  if (!soll) return;
+  wurzel.offsetWidth;
+  wurzel.classList.add('an');
+};
+
+window.stop = function () {
+  soll = false;
+  wurzel.classList.remove('an');
+};
+
+window.next = function () {};
+
+window.sofort = function () {
+  soll = true;
+  wurzel.classList.add('ohne-animation', 'an');
+  wurzel.offsetWidth;
+  wurzel.classList.remove('ohne-animation');
+};
+</script>
+</body>
+</html>

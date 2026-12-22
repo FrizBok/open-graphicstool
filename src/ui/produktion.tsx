@@ -1,0 +1,378 @@
+// Dialog "Produktion und Ausgabe": links die Themen mit ihrem Stand, rechts immer nur ein Thema.
+// Ein neuer Ausgabeweg bekommt eine eigene Seite: Name in SEITEN, Stand in `stand`, Inhalt in `inhalt`.
+
+import type { ComponentChildren } from 'preact';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { AUFLOESUNGEN, MAX_SEITE, MIN_SEITE, STANDARD_AUFLOESUNG, type Adresse, type Aufloesung, type AusgabenStand, type Info, type Produktion, type ProduktionKurz, type TonStand, type ZugriffEinstellung } from '../kern/typen.ts';
+import { Bildschirme, Ndi, Sdi } from './ausgabewege.tsx';
+import { Dialog } from './dialoge.tsx';
+import type { Frage } from './dienste.ts';
+import { aufloesungText, tonText } from './helfer.ts';
+import { Ton } from './maz.tsx';
+import { aendern, holen } from './verbindung.ts';
+import { MODI, QrCode, ZugriffWahl } from './zugang.tsx';
+
+const SEITEN = {
+  produktion: 'Produktion',
+  obs: 'OBS und vMix',
+  bildschirme: 'Bildschirme (HDMI)',
+  sdi: 'SDI (DeckLink)',
+  ndi: 'NDI',
+  ton: 'Ton',
+  geraete: 'Andere Geräte',
+  companion: 'Stream Deck',
+};
+export type Seite = keyof typeof SEITEN;
+const GRUPPEN: { titel?: string; seiten: Seite[] }[] = [{ seiten: ['produktion'] }, { titel: 'Ausgabe', seiten: ['obs', 'bildschirme', 'sdi', 'ndi', 'ton'] }, { titel: 'Bedienung', seiten: ['geraete', 'companion'] }];
+
+function ProduktionFormular({ start, knopf, onFertig, onAbbruch }: { start: { name: string; aufloesung: Aufloesung }; knopf: string; onFertig: (name: string, aufloesung: Aufloesung) => Promise<unknown>; onAbbruch?: () => void }) {
+  const [name, setName] = useState(start.name);
+  const vorgabe = AUFLOESUNGEN.findIndex((x) => x.aufloesung.breite === start.aufloesung.breite && x.aufloesung.hoehe === start.aufloesung.hoehe);
+  const [wahl, setWahl] = useState(vorgabe >= 0 ? String(vorgabe) : 'eigen');
+  const [breite, setBreite] = useState(String(start.aufloesung.breite));
+  const [hoehe, setHoehe] = useState(String(start.aufloesung.hoehe));
+  const [fehler, setFehler] = useState('');
+  const [laeuft, setLaeuft] = useState(false);
+  const feld = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => feld.current?.focus(), []);
+  const aufloesung: Aufloesung = wahl === 'eigen' ? { breite: Number(breite), hoehe: Number(hoehe) } : AUFLOESUNGEN[Number(wahl)]!.aufloesung;
+
+  const absenden = async (e: Event) => {
+    e.preventDefault();
+    if (!name.trim()) return setFehler('Bitte einen Namen eingeben.');
+    for (const x of [aufloesung.breite, aufloesung.hoehe]) {
+      if (!Number.isInteger(x) || x < MIN_SEITE || x > MAX_SEITE) return setFehler(`Breite und Höhe müssen ganze Zahlen zwischen ${MIN_SEITE} und ${MAX_SEITE} sein.`);
+    }
+    setFehler('');
+    setLaeuft(true);
+    try {
+      await onFertig(name.trim(), aufloesung);
+    } catch (err) {
+      setFehler(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLaeuft(false);
+    }
+  };
+  return (
+    <form class="innen" onSubmit={(e) => void absenden(e)}>
+      <div class="feld">
+        <label for="prod-name">Name der Produktion</label>
+        <input ref={feld} autoFocus id="prod-name" type="text" value={name} maxLength={100} onInput={(e) => setName(e.currentTarget.value)} />
+      </div>
+      <div class="feld">
+        <label for="prod-aufl">Auflösung</label>
+        <select id="prod-aufl" value={wahl} onChange={(e) => setWahl(e.currentTarget.value)}>
+          {AUFLOESUNGEN.map((a, i) => (
+            <option key={i} value={String(i)}>
+              {a.name} ({aufloesungText(a.aufloesung)})
+            </option>
+          ))}
+          <option value="eigen">Eigenes Maß, zum Beispiel Hochformat</option>
+        </select>
+      </div>
+      {wahl === 'eigen' && (
+        <div class="nebeneinander">
+          <div class="feld">
+            <label for="prod-b">Breite in Pixeln</label>
+            <input id="prod-b" type="number" min={MIN_SEITE} max={MAX_SEITE} value={breite} onInput={(e) => setBreite(e.currentTarget.value)} />
+          </div>
+          <div class="feld">
+            <label for="prod-h">Höhe in Pixeln</label>
+            <input id="prod-h" type="number" min={MIN_SEITE} max={MAX_SEITE} value={hoehe} onInput={(e) => setHoehe(e.currentTarget.value)} />
+          </div>
+        </div>
+      )}
+      {fehler && <p role="alert">{fehler}</p>}
+      <div class="nebeneinander">
+        <button class="knopf haupt" disabled={laeuft}>
+          {knopf}
+        </button>
+        {onAbbruch && (
+          <button type="button" class="knopf still" onClick={onAbbruch}>
+            Abbrechen
+          </button>
+        )}
+      </div>
+    </form>
+  );
+}
+
+function AdresseZeile({ name, url, onKopieren, children }: { name: string; url: string; onKopieren: (url: string) => void; children?: ComponentChildren }) {
+  return (
+    <div class="adresse">
+      <span class="leise">{name}</span>
+      <div>
+        <span>{url}</span>
+        {children}
+        <button class="knopf" onClick={() => onKopieren(url)}>
+          Kopieren
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Adressen für andere Geräte, dazu immer ein QR-Code. Hat der PC mehrere Netzwerke, lässt er sich umschalten. */
+function MitQrCode({ adressen, onKopieren }: { adressen: Adresse[]; onKopieren: (url: string) => void }) {
+  const [wahl, setWahl] = useState('');
+  const gezeigt = adressen.find((a) => a.url === wahl) ?? adressen[0]!;
+  return (
+    <div class="mitqr">
+      <QrCode text={gezeigt.url} />
+      <div class="innen">
+        <p>Mit der Handykamera scannen oder die Adresse im Browser öffnen. Das Gerät muss im selben Netzwerk sein.</p>
+        {adressen.map((a) => (
+          <AdresseZeile key={a.url} name={a.name} url={a.url} onKopieren={onKopieren}>
+            {adressen.length > 1 && (
+              <button class="knopf still" aria-pressed={a === gezeigt} onClick={() => setWahl(a.url)}>
+                QR-Code
+              </button>
+            )}
+          </AdresseZeile>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Kurzer Stand eines Themas in der Navigation. `an` = läuft gerade, der Text steht dann heller. */
+type Stand = { text: string; an?: boolean };
+
+function bildschirmStand({ bildschirme }: AusgabenStand): Stand {
+  const benutzt = bildschirme.filter((b) => b.art);
+  const fehlt = benutzt.find((b) => !b.angeschlossen);
+  if (fehlt) return { text: `${fehlt.name} fehlt`, an: true };
+  if (!benutzt.length) return { text: 'Keine Ausgabe' };
+  return { text: benutzt.length === 1 ? benutzt[0]!.name : `Ausgabe auf ${benutzt.length} Bildschirmen`, an: true };
+}
+
+function ndiStand({ ndi }: AusgabenStand): Stand {
+  if (!ndi.installiert) return { text: 'Nicht installiert' };
+  if (!ndi.an) return { text: 'Aus' };
+  return { text: ndi.fehler ? 'Läuft nicht' : 'Sendet', an: true };
+}
+
+function sdiStand({ sdi }: AusgabenStand): Stand {
+  if (sdi.geraet) return { text: sdi.fehler ? 'Läuft nicht' : sdi.laeuft ? 'Sendet' : 'Startet', an: true };
+  if (sdi.installiert === null) return { text: 'Sucht Karten' };
+  return { text: sdi.geraete.length ? 'Aus' : 'Keine Karte' };
+}
+
+export function ProduktionDialog({
+  seite,
+  onSeite,
+  produktion,
+  produktionen,
+  info,
+  ausgaben,
+  ton,
+  fragen,
+  onWahl,
+  onAnlegen,
+  onAendern,
+  onNeuEinlesen,
+  onOrdner,
+  onKopieren,
+  onZu,
+  tu,
+}: {
+  seite: Seite;
+  onSeite: (s: Seite) => void;
+  produktion: Produktion | null;
+  produktionen: ProduktionKurz[];
+  info: Info | null;
+  ausgaben: AusgabenStand | null;
+  ton: TonStand;
+  fragen: (f: Frage) => Promise<boolean>;
+  onWahl: (id: string) => Promise<void>;
+  onAnlegen: (name: string, aufloesung: Aufloesung) => Promise<unknown>;
+  onAendern: (name: string, aufloesung: Aufloesung) => Promise<unknown>;
+  onNeuEinlesen: () => void;
+  onOrdner: () => void;
+  onKopieren: (url: string) => void;
+  onZu: () => void;
+  tu: (fn: () => Promise<unknown>) => Promise<boolean>;
+}) {
+  const [neu, setNeu] = useState(!produktion);
+  const [aendert, setAendert] = useState(false);
+  const [zugriff, setZugriff] = useState<ZugriffEinstellung | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const amGrafikPc = !!info?.amGrafikPc;
+  const anlegen = neu || !produktion;
+  useEffect(() => {
+    if (!anlegen) dialog.current?.showModal();
+  }, [anlegen]);
+  // Wer bedienen darf, zeigt und ändert nur der Grafik-PC selbst.
+  useEffect(() => {
+    if (amGrafikPc) void tu(async () => setZugriff(await holen<ZugriffEinstellung>('/api/zugriff')));
+  }, [amGrafikPc]);
+
+  if (anlegen) {
+    return (
+      <Dialog titel="Neue Produktion" zu="Abbrechen" schmal onZu={produktion ? () => setNeu(false) : onZu}>
+        <p class="leise">Eine Produktion ist ein eigener Satz aus Grafiken, Logos und Vorlagen für eine Veranstaltung. Drei Beispielvorlagen sind von Anfang an dabei.</p>
+        <ProduktionFormular knopf="Anlegen" start={{ name: '', aufloesung: produktion?.aufloesung ?? STANDARD_AUFLOESUNG }} onFertig={onAnlegen} />
+      </Dialog>
+    );
+  }
+
+  const netz = info?.bedienung.slice(1) ?? [];
+  // null = dieses Thema gibt es hier nicht, zum Beispiel Bildschirme im reinen Server.
+  const stand: Record<Seite, Stand | null> = {
+    produktion: { text: produktion.name },
+    obs: info && { text: 'Adresse für die Browser-Quelle' },
+    bildschirme: ausgaben && bildschirmStand(ausgaben),
+    sdi: ausgaben && sdiStand(ausgaben),
+    ndi: ausgaben && ndiStand(ausgaben),
+    ton: ton.fehler ? { text: 'Gerät fehlt', an: true } : { text: tonText(ton) || 'Aus', an: !!tonText(ton) },
+    geraete: netz.length ? { text: zugriff ? `Zugriff: ${MODI.find((m) => m.modus === zugriff.modus)!.name}` : 'Handy, Tablet, zweiter PC' } : null,
+    companion: info?.companionModul ? { text: 'Modul für Companion' } : null,
+  };
+  const offen: Seite = stand[seite] ? seite : 'produktion';
+  const andere = produktionen.filter((p) => p.id !== produktion.id);
+
+  const inhalt: Record<Seite, () => ComponentChildren> = {
+    produktion: () => (
+      <>
+        {aendert ? (
+          <ProduktionFormular
+            key={produktion.id}
+            knopf="Speichern"
+            start={{ name: produktion.name, aufloesung: produktion.aufloesung }}
+            onFertig={async (name, aufloesung) => {
+              await onAendern(name, aufloesung);
+              setAendert(false);
+            }}
+            onAbbruch={() => setAendert(false)}
+          />
+        ) : (
+          <>
+            <p class="leise">Auflösung {aufloesungText(produktion.aufloesung)}</p>
+            <div class="knopfreihe">
+              <button class="knopf" onClick={() => setAendert(true)}>
+                Name und Auflösung ändern
+              </button>
+              {info?.ordnerOeffnen && amGrafikPc && (
+                <button class="knopf" onClick={onOrdner}>
+                  Ordner öffnen
+                </button>
+              )}
+              <a class="knopf" title="Zum Sichern oder für einen anderen PC. Dort über „Importieren“ einlesen." href={`/api/produktionen/${encodeURIComponent(produktion.id)}/export`} download>
+                Als ZIP sichern
+              </a>
+              <button class="knopf" title="Nach Änderungen an Dateien im Ordner der Produktion" onClick={onNeuEinlesen}>
+                Vorlagen neu einlesen
+              </button>
+            </div>
+          </>
+        )}
+        <section>
+          <header>
+            <h3>Andere Produktionen</h3>
+            <button class="knopf" onClick={() => setNeu(true)}>
+              Neue Produktion
+            </button>
+          </header>
+          {andere.length ? (
+            <div class="prodliste">
+              {andere.map((p) => (
+                <button key={p.id} aria-label={`${p.name} öffnen`} onClick={() => void onWahl(p.id)}>
+                  <span class="n">{p.name}</span>
+                  <span class="leise klein">{aufloesungText(p.aufloesung)}</span>
+                  <span class="oeffnen">Öffnen</span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p class="leise">Für jede Veranstaltung kannst du eine eigene Produktion anlegen.</p>
+          )}
+        </section>
+      </>
+    ),
+    obs: () => (
+      <>
+        <ol class="schritte">
+          <li>In OBS eine Quelle vom Typ „Browser“ hinzufügen, in vMix einen „Web Browser“ als Input.</li>
+          <li>
+            Die passende Adresse eintragen:
+            {info!.ausgabe.map((a, i) => (
+              <AdresseZeile key={a.url} name={i === 0 ? 'OBS oder vMix läuft auf dem Grafik-PC' : `Auf einem anderen PC ${a.name.replace(/^Im /, 'im ')}`} url={a.url} onKopieren={onKopieren} />
+            ))}
+          </li>
+          <li>
+            Breite <b>{produktion.aufloesung.breite}</b> und Höhe <b>{produktion.aufloesung.hoehe}</b> einstellen.
+          </li>
+        </ol>
+        <p class="leise klein">
+          Mit <code>?ebene=2</code> am Ende der Adresse kommt nur Ebene 2 an.
+        </p>
+        <div class="knopfreihe">
+          <a class="knopf" href="/ausgabe" target="_blank" rel="noopener">
+            Ausgabe in eigenem Fenster ansehen
+          </a>
+        </div>
+      </>
+    ),
+    bildschirme: () => <Bildschirme bildschirme={ausgaben!.bildschirme} aufloesung={produktion.aufloesung} tu={tu} fragen={fragen} />,
+    sdi: () => <Sdi sdi={ausgaben!.sdi} tu={tu} />,
+    ndi: () => <Ndi ndi={ausgaben!.ndi} tu={tu} />,
+    ton: () => <Ton ton={ton} tu={tu} />,
+    geraete: () => (
+      <>
+        {zugriff && <ZugriffWahl stand={zugriff} onSetze={(roh) => void tu(async () => setZugriff(await aendern<ZugriffEinstellung>('/api/zugriff', roh)))} />}
+        {zugriff?.modus !== 'aus' && <MitQrCode adressen={netz} onKopieren={onKopieren} />}
+      </>
+    ),
+    companion: () => (
+      <>
+        <p class="leise">Mit Bitfocus Companion ab Version 5.0 steuerst du die Grafiken vom Stream Deck.</p>
+        <ol class="schritte">
+          <li>
+            Das Modul herunterladen.
+            <div class="knopfreihe">
+              <a class="knopf" href={info!.companionModul!} download="Offline-Grafiktool-Companion-Modul.tgz">
+                Modul herunterladen
+              </a>
+            </div>
+          </li>
+          <li>In Companion unter „Modules“ mit „Import module package“ einlesen.</li>
+          <li>Unter „Connections“ eine Verbindung zum Offline-Grafiktool anlegen.</li>
+        </ol>
+        <p class="leise">Neue Grafiken und Funktionen erscheinen dort danach von selbst.</p>
+      </>
+    ),
+  };
+
+  return (
+    <dialog ref={dialog} class="themen" aria-label="Produktion und Ausgabe" onCancel={(e) => (e.preventDefault(), onZu())}>
+      <nav aria-label="Themen">
+        {GRUPPEN.map((g) => (
+          <div key={g.seiten[0]}>
+            {g.titel && <h2>{g.titel}</h2>}
+            {g.seiten.map(
+              (s) =>
+                stand[s] && (
+                  <button key={s} aria-current={s === offen ? 'page' : undefined} onClick={() => (setAendert(false), onSeite(s))}>
+                    <span class="n">{SEITEN[s]}</span>
+                    <span class={stand[s].an ? 't an' : 't'}>{stand[s].text}</span>
+                  </button>
+                ),
+            )}
+          </div>
+        ))}
+        {info && <p class="leise klein">Version {info.version}</p>}
+      </nav>
+      <section class="thema">
+        <header>
+          <h2>{offen === 'produktion' ? produktion.name : SEITEN[offen]}</h2>
+          <button class="knopf still" onClick={onZu}>
+            Schließen
+          </button>
+        </header>
+        <div class="innen" key={offen}>
+          {inhalt[offen]()}
+        </div>
+      </section>
+    </dialog>
+  );
+}

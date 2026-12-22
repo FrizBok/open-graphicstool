@@ -1,0 +1,127 @@
+# Entwicklung
+
+Voraussetzung: Node.js 22.18 oder neuer (führt TypeScript-Dateien der Tests direkt aus).
+
+```
+npm ci                    Abhängigkeiten
+npm start                 bauen und das Programm (Electron) starten
+npm run server            bauen und nur den Server starten, ohne Programmfenster
+npm run typecheck         TypeScript prüfen
+npm test                  Tests für den Kern
+npm run test:e2e          Ende-zu-Ende: Ausgabe ohne Internet im Browser (Playwright)
+npm run test:electron     Programmstart mit echtem Electron
+npm run companion         Companion-Modul bauen (vor dem Build, sonst fehlt der Download)
+npm run test:companion    Tests für das Companion-Modul
+npm run dist:win          Windows-Installer und Version ohne Installation nach release/
+npm run dist:mac          macOS-Abbilder (.dmg) nach release/
+```
+
+Für die Ende-zu-Ende-Tests braucht Playwright einmal `npx playwright install chromium`. Unter Linux ohne Bildschirm läuft der Programmstart-Test mit `xvfb-run -a npm run test:electron`.
+
+Der reine Server lässt sich mit eigenem Ordner starten: `node dist/server.cjs --produktionen ./Produktionen --port 8090 --beispiel-produktion`.
+
+Das Programm selbst nimmt für Tests Umgebungsvariablen: `GRAFIKTOOL_DATEN` (Ordner statt Dokumente), `GRAFIKTOOL_PORT` (`0` = freier Port), `GRAFIKTOOL_NDI` (Pfad zur NDI-Bibliothek) und `GRAFIKTOOL_DECKLINK` (eine Bibliothek statt des Blackmagic-Treibers). Der NDI-Test empfängt das Bild wieder und läuft nur, wo eine NDI-Bibliothek vorhanden ist, also nicht in der CI. `test/electron/windows.test.ts` spielt am echten Windows-Schreibtisch Alt+Tab, Win+D und andere Störungen durch.
+
+## Aufbau
+
+| Ordner | Inhalt |
+|---|---|
+| `src/kern/` | Der Kern, reines Node ohne Electron: Produktionen und Vorlagen auf der Festplatte (`produktionen.ts`), Prüfung von `vorlage.json` (`vorlage.ts`), Zustand der Ebenen (`sendung.ts`), vorbereitete Grafiken (`ablauf.ts`), Countdown (`uhr.ts`), MAZen (`maz.ts`, `videodatei.ts`), Listen (`listen.ts`), Tabellen (`tabelle.ts`), Hochladen und ZIP-Import (`import.ts`, `zip.ts`), Webserver und Live-Verbindung (`server.ts`), Fernsteuerung für Companion (`steuerung.ts`, `steuerleitung.ts`) |
+| `companion-modul/` | Modul für Bitfocus Companion, siehe [companion.md](companion.md) |
+| `src/main/` | Electron-Hauptprozess: startet den Kern auf Port 8090 und öffnet die Bedienoberfläche als Fenster. Dazu die Ausgabewege (`ausgaben.ts`): Bildschirme (`bildschirme.ts`, `bildschirm-wahl.ts`), NDI (`ndi/`), SDI (`sdi/`) und Ton (`ton.ts`). `unsichtbar.ts` ist das Fenster, aus dem NDI und SDI ihre Bilder bekommen |
+| `src/ui/` | Bedienoberfläche (Preact, TypeScript) |
+| `src/ausgabe/` | Ausgabeseite für OBS und vMix, dazu die Seite einer MAZ (`maz.html`, `maz.ts`) und die Regel für den Ton (`ton.ts`) |
+| `src/start-server.ts` | Kern ohne Programmfenster |
+| `vorlagen-beispiele/` | Beispielvorlagen, werden in jede neue Produktion kopiert |
+| `scripts/build.mjs` | Baut alles mit esbuild nach `dist/` |
+| `build/` | Programmsymbol: `icon.svg` ist die Vorlage, `scripts/icon.mjs` erzeugt daraus `icon.ico`, `icon.icns` und das Logo `src/ui/logo.png` |
+| `test/` | `kern/` Einzeltests, `e2e/` Browser-Tests, `electron/` Programmstart |
+
+## Wie die Teile zusammenspielen
+
+- Der Kern hält den Zustand der Sendung im Speicher: welche Vorlage mit welchen Daten auf welcher Ebene läuft.
+- Befehle kommen per HTTP (`POST /api/sendung/zeigen`, `…/aktualisieren`, `…/weiter`, `…/ausblenden`, `…/aus`, `…/produktion`, `…/neu-einlesen`).
+- Vorbereitete Grafiken stehen in `ablauf.json` der Produktion: `POST /api/eintraege`, `PUT` und `DELETE /api/eintraege/<id>`, `PUT /api/eintraege/reihenfolge`, `POST /api/eintraege/<id>/duplizieren`, `…/zeigen`, `…/ausblenden`, `…/umschalten`. Speichern ändert eine laufende Grafik nur mit `"aufSendung": true`.
+- Ablauf: `POST /api/sendung/ablauf-weiter` blendet die letzte Grafik des Ablaufs aus und die nächste ein. Einträge mit `"imAblauf": false` bleiben davon unberührt. Einen Eintrag zu zeigen setzt die Position, `…/ablauf-position` setzt sie ohne Einblenden.
+- Tabellen: `POST /api/tabelle?name=…` liest Excel (`.xlsx`) oder CSV und gibt die Zeilen als Text zurück. `POST /api/eintraege/tabelle` macht daraus vorbereitete Grafiken, mit `"probe": true` nur zum Zählen. `quelle` und `schluessel` erkennen Zeilen beim erneuten Einlesen wieder. Gelöscht wird dabei nie etwas.
+- Countdowns: `POST /api/uhr` mit `eintrag` oder `ebene`, `feld` und `aktion` (`start`, `anhalten`, `zuruecksetzen`, `plus` mit `sekunden`, `setzen` mit `uhrzeit` oder `dauer`, dazu `"starten": true` für „ab jetzt 10 Minuten“). Alle anderen Befehle lassen den Stand einer Uhr unverändert, damit ein älteres Formular keinen laufenden Countdown stoppt.
+- Zahlen per Knopf: `POST /api/zahl` mit `eintrag` oder `ebene`, `feld` und `plus` (auch negativ) oder `wert`. Der Kern zählt, damit sich zwei Bedienplätze nicht überschreiben.
+- Zugriff (`src/kern/zugriff.ts`): Anfragen vom Grafik-PC selbst (127.0.0.1) dürfen immer alles. Andere Geräte dürfen je nach Einstellung `frei`, `pin` oder `aus`, sonst antwortet jede Adresse unter `/api` mit 401, 429 oder 403 und `grund`. Ausgenommen sind `/api/zugang` (Stand abfragen, mit `{"pin": "…"}` anmelden, danach gilt ein Cookie) und das Lesen der Bilderliste, die Vorlagen in der Ausgabe brauchen. Programme schicken die PIN als Kopfzeile `X-Grafiktool-Pin`, bei WebSockets als `?pin=…`. Einstellen: `GET` und `PUT /api/zugriff`, nur am Grafik-PC. Befehle mit fremder Herkunft (`Origin`) lehnt der Kern immer ab.
+- Live-Verbindung: `/ws` ist für die Ausgabe und immer offen, deshalb fehlen darin die vorbereiteten Grafiken. `/ws?bedienung` bekommt alles und braucht Zugang.
+- Tasten: `taste` an einem Eintrag, eine Ziffer oder ein Buchstabe. Jede Taste gehört zu höchstens einer Grafik.
+- Fernsteuerung: `GET` und `POST /api/steuerung`, WebSocket `/steuerung`. **Eine neue Funktion auch in `steuerung.ts` eintragen, dann erscheint sie von selbst in Companion** ([companion.md](companion.md)).
+- Listen: `PUT /api/listen/<id>` ersetzt den Inhalt, zum Beispiel die Sponsoren, `DELETE` löscht die Liste.
+- Bilder hochladen: `POST /api/produktionen/<id>/medien?ordner=…&name=…` mit der Datei als Körper. ZIP importieren: `POST /api/import?name=…`. Gibt es eine Vorlage schon, antwortet der Kern mit 409 und der Liste `vorhanden`, mit `&ersetzen=1` wird sie ersetzt. Eine Produktion wird nie überschrieben.
+- Beschädigte Dateien (`ablauf.json`, `listen/*.json`) meldet der Kern und überschreibt sie nicht.
+- Jede Änderung geht als Nachricht `zustand` über die WebSocket-Verbindung `/ws` an alle offenen Seiten: Bedienoberflächen und Ausgabeseiten.
+- Die Ausgabeseite legt für jede Ebene einen `iframe` mit der `index.html` der Vorlage an, skaliert ihn auf die Auflösung der Produktion und ruft `update()`, `play()`, `stop()`, `next()` und `sofort()` auf. Fehler aus Vorlagen meldet sie über die Verbindung, die Bedienoberfläche zeigt sie an.
+- Vorlagen und Medien liegen unter `/p/<Produktion>/vorlagen/…` und `/p/<Produktion>/medien/…`. Andere Dateien der Produktion liefert der Server nicht aus.
+
+## MAZen und Ton
+
+- Eine MAZ ist ein normaler Eintrag mit der eingebauten Vorlage `@maz` (`src/kern/maz.ts`). Sie steht nicht in `produktion.vorlagen`, `vorlageVon()` und `alleVorlagen()` kennen sie.
+- Videos liegen in `medien/`, hochgeladene in `medien/videos/`. `POST /api/produktionen/<id>/videos?name=…` schreibt direkt auf die Festplatte, `DELETE …/videos?pfad=…` löscht. `videodatei.ts` liest Länge, Größe und Formate aus dem Kopf der Datei, ohne fremde Programme.
+- Der Kern weiß, wo das Video steht (`EbeneZustand.maz`: `start` als Zeitpunkt oder `null` mit `position`). Jede Seite hält ihr Video an dieser Stelle: kleine Abweichungen gleicht sie über die Geschwindigkeit aus, große mit einem Sprung. `VORLAUF` gibt allen Ausgaben Zeit, das erste Bild zu laden.
+- Bedienen: `POST /api/maz` mit `ebene` oder `eintrag` und `aktion` (`start`, `pause`, `umschalten`, `von-vorn`, `springen` mit `sekunden` oder `plus`). Das Ende stellt der Wecker in `server.ts` fest, nicht der Browser.
+- Eine MAZ legt sich über die vorige Grafik derselben Ebene. Erst wenn ihr erstes Bild da ist (Ereignis `maz-zu-sehen`), geht die vorige weg.
+- **Ton:** `Tonregie` in `src/ausgabe/ton.ts` entscheidet für jedes Video und jeden Ton in jeder Vorlage, ob er zu hören ist. Vorlagen kümmern sich nicht darum. `GET` und `PUT /api/ton` mit `obs`, `geraet`, `ndi` und `sdi`, gespeichert unter `ton` in `einstellungen.json`.
+- Für ein Gerät am Grafik-PC öffnet `src/main/ton.ts` ein unsichtbares Fenster mit `/ausgabe?fenster=ton`. Es spielt nur den Ton und meldet, wenn das Gerät fehlt.
+- **Ton für NDI und SDI:** `Abgriff` (`src/ausgabe/abgriff.ts`) nimmt ihn im unsichtbaren Fenster über `captureStream()` ab und reicht ihn in Stücken zu 10 ms über `ton-bruecke.ts` ins Programm. Das Fenster selbst ist stummgeschaltet. `Tonpuffer` (`src/main/tonpuffer.ts`) gleicht die Uhr des PCs an die der Karte an und hält den Ton so lange zurück, wie die Bilder in der Ausgabe warten (`Bildpuffer.wartezeit`, laufend gemessen), dazu 60 ms Vorsprung des Tons aus dem Fenster. `test/electron/versatz.ts` misst, ob Bild und Ton zusammenpassen.
+- Chromium gibt den Ton eines Videos nur an den letzten `captureStream()` weiter. Je Video und Seite darf es deshalb nur einen geben: Für NDI und SDI misst `Abgriff` die Lautstärke selbst mit.
+- `Messer` (`src/ausgabe/messer.ts`) misst links und rechts über `captureStream()`, ohne in die Wiedergabe einzugreifen. In „Live“ zeigt das Tonmeter, was die Ausgaben melden (Nachricht `pegel` mit `werte`, 1 = Vollaussteuerung, nur an Bedienplätze). In „Vorbereiten“ misst die Bedienung ihre eigene Vorschau.
+
+## Ausgabe auf Bildschirme, SDI und NDI
+
+- Der Kern kennt nur die Schnittstelle `AusgabeDienst` (`src/kern/ausgaben.ts`), das Programm liefert sie. Im reinen Server fehlt sie, dann antwortet `/api/ausgaben` mit 404.
+- `GET /api/ausgaben`, `PUT /api/ausgaben/bildschirm` mit `id` und `art` (`schwarz`, `gruen`, `blau`, `maske`, `null` = aus), `PUT /api/ausgaben/ndi` mit `an` und `rate`, `PUT /api/ausgaben/sdi` mit `geraet` (`null` = aus), `art` (`bildmaske` oder wie beim Bildschirm) und `format`, oder `suchen: true`. Änderungen gehen als Nachricht `ausgaben` nur an Bedienoberflächen. Gespeichert wird in `einstellungen.json` unter `ausgaben`.
+- **Bildschirm:** ein randloses Fenster je Bildschirm, immer vorn (Stufe `screen-saver`, über der Taskleiste) und ohne Fokus. Kein Vollbild des Systems: Chromium macht so ein Fenster unter Windows einen Pixel kleiner, sobald ein anderes Programm vorn ist. Zwanzigmal je Sekunde holt das Programm es wieder nach vorn: Bei Windows-Taste + D hebt Windows sonst die Taskleiste darüber.
+- **Maske:** dieselbe Ausgabeseite mit einem SVG-Filter, der die Deckkraft als Grauwert zeigt. Bild und Maske verabreden über einen `BroadcastChannel` den gemeinsamen Start jeder Einblendung (`src/ausgabe/gleichlauf.ts`).
+- **NDI:** Die Ausgabeseite läuft in einem unsichtbaren Fenster (Offscreen Rendering). Jedes Bild geht an einen eigenen Thread (`ndi/worker.ts`), der die Farben aus der Deckkraft herausrechnet und im Takt der NDI-Bibliothek sendet. Die Bibliothek ruft er über `koffi` auf. Ohne Empfänger werden keine Bilder umgerechnet. Ton geht als 32-Bit-Kommazahlen hinaus, 1,0 = Vollaussteuerung. Vor dem Beenden muss der Thread die Bibliothek verlassen haben, sonst stürzt der Prozess ab.
+- **SDI:** Gleicher Aufbau wie NDI. `sdi/decklink.ts` ruft den installierten Treiber über `koffi` auf: Er stellt COM-Objekte bereit, die Nummern im Code sind Plätze in deren Funktionstabelle nach dem DeckLink-SDK 14.4. Benutzt wird `IDeckLinkOutput` in der Fassung `v14_2_1`, die Treiber ab 11.5 und auch neuere anbieten.
+  - Den Takt gibt die Karte vor. Der Thread (`sdi/worker.ts`) hält etwa 60 ms Bilder bereit (Scheduled Playback). Hängt der PC länger, steigt er bei der aktuellen Zeit der Karte wieder ein, auch wenn dort noch alte Bilder warten. Unter Windows hat der Thread Vorrang vor dem Zeichnen.
+  - Bild und Maske gehen als ein BGRA-Bild an die Karte. Ihr externer Keyer trennt sie auf zwei Anschlüsse. Die Farben bleiben mit der Deckkraft verrechnet („Pre Multiplied Key“), wie bei der Ausgabe auf zwei Bildschirme.
+  - Bei 1080i kommen die geraden Zeilen aus dem ersten und die ungeraden aus dem nächsten Bild, damit Bewegungen so flüssig sind wie bei 50 Bildern.
+  - Der Ton ist immer eingeschaltet, notfalls mit Stille, damit ein Mischer beim Einblenden nichts umschalten muss. Nimmt die Karte ihn nicht an, läuft das Bild ohne Ton.
+  - Nach einem Fehler versucht es das Programm alle drei Sekunden wieder.
+  - Die Tests benutzen eine nachgebaute Karte (`test/electron/decklink/`). Sie wird mit `g++` gebaut, das auf den GitHub-Rechnern vorhanden ist. Unter Windows geht das mit MinGW. Mit einer echten Karte muss jede Änderung hier von Hand geprüft werden.
+- Die NDI-Runtime liegt nicht bei. Die Lizenz verlangt den Markenhinweis und den Link auf ndi.video dort, wo NDI eingestellt wird.
+
+## Vorlagen holen
+
+- `src/kern/vorlagentext.ts` zerlegt eine Vorlage, die als ein Text kommt, `import.ts` legt sie an. `bauanleitung.ts` macht aus `docs/vorlagenformat.md` den Text zum Kopieren und die `CLAUDE.md` im Ordner der Produktionen. Ändert sich das Format, reicht die eine Datei.
+- `src/kern/beobachter.ts` meldet Änderungen im Ordner der Produktionen. Der Kern liest dann neu ein, ohne eine laufende Grafik von der Sendung zu nehmen.
+- Adressen: `GET /api/bauanleitung`, `POST /api/vorlagen/text`, `POST /api/vorlagen/video`, `PUT` und `DELETE /api/vorlagen/<id>`, `GET /api/produktionen/<id>/export`.
+- `src/beigaben/video/index.html` ist die Seite hinter jeder Video-Vorlage. Was sie zeigt, steht in ihrem Block `einstellungen`.
+
+## Bedienoberfläche
+
+| Datei in `src/ui/` | Inhalt |
+|---|---|
+| `bedienung.tsx` | Rahmen: Verbindung, Wechsel zwischen „Vorbereiten“ und „Live“, Ablegen von Dateien, Meldungen |
+| `vorbereiten.tsx`, `logos.tsx`, `live.tsx` | die Ansichten |
+| `importieren.tsx`, `dialoge.tsx` | Dialoge |
+| `vorlagen.tsx` | Bereich „Vorlagen“ und der Dialog „Mit Claude erstellen“ |
+| `einrichten.tsx`, `seite.ts` | eigene HTML-Seite: Fundstellen suchen, Felder wählen, Befehle anhängen |
+| `video.tsx`, `buehne.tsx` | Video-Vorlage: Dateien verteilen, Texte im Bild verschieben |
+| `produktion.tsx` | Dialog „Produktion und Ausgabe“: links die Themen mit ihrem Stand, rechts nur das gewählte. Neue Ausgabewege bekommen eine eigene Seite. `ausgabewege.tsx` enthält Bildschirme, SDI und NDI, `zugang.tsx` den Zugriff anderer Geräte |
+| `felder.tsx` | Eingabefelder für den Inhalt einer Grafik |
+| `vorschau.tsx` | Vorschaubild: lädt die echte Vorlage in einen kleinen `iframe`, füllt sie mit `update()` und stellt sie mit `sofort()` hin. Nur sichtbare Bilder sind geladen. Kleine Grafiken werden vergrößert gezeigt. |
+| `helfer.ts` | Titel und Einordnung der Grafiken, ohne DOM |
+| `dienste.ts` | was alle Ansichten gemeinsam brauchen |
+
+Eingaben unter „Vorbereiten“ speichert die Oberfläche nach einer kurzen Pause von selbst. Auf Sendung gehen sie nur per Knopf.
+
+## Gestaltung
+
+- Die Bedienoberfläche ist schlicht: neutrales Dunkelgrau, Archivo, wenig Linien, keine Schmuckeffekte. Die Farben stehen als CSS-Variablen oben in `src/ui/bedienung.css`.
+- **Rot heißt immer und nur „auf Sendung“.** Fehler und Rückfragen sind deshalb nicht rot. Die wichtigste Taste ist hell.
+- Schrift: Archivo in `src/ui/schrift/`, mit Lizenz (OFL). Das Logo steht im weißen Kreis.
+- Die drei Beispielvorlagen haben ein gemeinsames Design (Cyan `#2fd4ec`, Archivo und JetBrains Mono). Vorlagen für Veranstaltungen haben ihr eigenes Aussehen.
+- Countdown, Uhr, Uhrzeiten, Spielstände und Zahlenfelder bekommen `font-variant-numeric: tabular-nums`, in der Oberfläche und in Vorlagen. So wackeln laufende Ziffern nicht.
+- In Vorlagen Farben als Hex-Wert und Flächen, die ohne Unschärfe lesbar sind: Das Kamerabild liegt in OBS hinter der Seite, `backdrop-filter` wirkt dort nicht.
+
+## Grundsätze
+
+- Nichts aus dem Internet: keine CDN-Bibliotheken, keine Web-Schriften. Electron mit abgeschalteter Rechtschreibprüfung, weil sie Wörterbücher nachladen würde.
+- Bewegung in Vorlagen nur mit `transform`, nicht mit den CSS-Eigenschaften `translate`, `rotate`, `scale`. Kein `color-mix()` in Vorlagen (ältere OBS-Browser).
+- Oberfläche und Meldungen auf Deutsch, in Sätzen, die man an Claude zurückgeben kann.

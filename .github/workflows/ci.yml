@@ -1,0 +1,96 @@
+# Tests auf Windows, macOS und Linux bei jedem Push und Pull Request.
+# Danach entstehen die Programmdateien: Windows bei jedem Lauf, macOS auf main und bei manuellem Start
+# (macOS-Minuten zählen bei privaten Repositories zehnfach).
+name: Tests und Programmdateien
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Browser für die Tests
+        run: npx playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium
+      - name: Typprüfung
+        run: npm run typecheck
+      - name: Tests für den Kern
+        run: npm test
+      - name: Companion-Modul bauen
+        run: npm run companion
+      - name: Tests für das Companion-Modul
+        run: npm run test:companion
+      - name: Ausgabe ohne Internet (Ende-zu-Ende)
+        run: npm run test:e2e
+      - name: Programmstart (Electron)
+        if: runner.os != 'Linux'
+        run: npm run test:electron
+      - name: Programmstart (Electron, mit virtuellem Bildschirm)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:electron
+
+  windows:
+    name: Programmdateien Windows
+    needs: test
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run dist:win
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Offline-Grafiktool-Windows
+          path: release/*.exe
+          if-no-files-found: error
+          retention-days: 30
+
+  macos:
+    name: Programmdateien macOS
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: NDI-Anbindung für Apple-Chip und Intel
+        run: npm install --no-save --force @koromix/koffi-darwin-arm64@3.5.1 @koromix/koffi-darwin-x64@3.5.1
+      - run: npm run dist:mac
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Offline-Grafiktool-macOS
+          path: release/*.dmg
+          if-no-files-found: error
+          retention-days: 30

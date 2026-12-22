@@ -1,0 +1,116 @@
+{
+  "name": "offline-grafiktool",
+  "productName": "Offline-Grafiktool",
+  "version": "0.8.0",
+  "private": true,
+  "description": "Stream-Grafiken offline ausspielen: Bauchbinden, Vollbilder, Spielstände für OBS, vMix und Bildmischer",
+  "author": "FrizBok",
+  "license": "UNLICENSED",
+  "type": "module",
+  "main": "dist/main.cjs",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "npm run build && electron .",
+    "server": "npm run build && node dist/server.cjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test \"test/kern/*.test.ts\"",
+    "test:e2e": "npm run build && node --test --test-concurrency=1 \"test/e2e/*.test.ts\"",
+    "test:electron": "npm run build && node --test --test-concurrency=1 \"test/electron/*.test.ts\"",
+    "companion": "npm --prefix companion-modul ci && npm --prefix companion-modul run paket",
+    "test:companion": "npm --prefix companion-modul test",
+    "dist:win": "npm run companion && npm run build && electron-builder --win --publish never",
+    "dist:mac": "npm run companion && npm run build && electron-builder --mac --publish never",
+    "dist:linux": "npm run companion && npm run build && electron-builder --linux dir --publish never"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/ws": "^8.18.1",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.0.12",
+    "esbuild": "^0.25.0",
+    "playwright": "1.63.0",
+    "preact": "^10.29.0",
+    "qrcode-generator": "2.0.4",
+    "typescript": "^5.9.0",
+    "ws": "^8.18.3"
+  },
+  "build": {
+    "appId": "de.frizbok.offline-grafiktool",
+    "productName": "Offline-Grafiktool",
+    "copyright": "Copyright © 2026 FrizBok",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "!dist/**/*.map",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "vorlagen-beispiele",
+        "to": "vorlagen-beispiele"
+      }
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "installerLanguages": [
+        "de_DE"
+      ],
+      "language": "1031",
+      "shortcutName": "Offline-Grafiktool",
+      "artifactName": "Offline-Grafiktool-${version}-Windows-Installer.${ext}"
+    },
+    "portable": {
+      "artifactName": "Offline-Grafiktool-${version}-Windows-ohne-Installation.${ext}"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "category": "public.app-category.video",
+      "identity": "-",
+      "artifactName": "Offline-Grafiktool-${version}-macOS-${arch}.${ext}"
+    },
+    "dmg": {
+      "title": "Offline-Grafiktool ${version}"
+    },
+    "linux": {
+      "target": [
+        "dir"
+      ],
+      "category": "AudioVideo"
+    }
+  },
+  "dependencies": {
+    "koffi": "3.5.1"
+  }
+}

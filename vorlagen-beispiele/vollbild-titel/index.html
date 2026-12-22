@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Vollbild mit Titel</title>
+<link rel="stylesheet" href="schrift/schrift.css">
+<style>
+  /* Gestaltet für 1920 × 1080. Bewegung nur mit transform und opacity. */
+  html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: transparent; }
+  body { font-family: Archivo, sans-serif; color: #f2efe9; --farbe: #0c0b0a; --akzent: #2fd4ec; }
+
+  .tafel { position: absolute; inset: 0; background: var(--farbe); }
+  .bild { position: absolute; inset: 0; background-size: cover; background-position: center; }
+  /* Dunkler Verlauf über dem Foto, damit der Text lesbar bleibt. */
+  .bild.da::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(12, 11, 10, .92), rgba(12, 11, 10, .62)); }
+  .inhalt { position: absolute; left: 112px; right: 112px; top: 104px; bottom: 104px; display: flex; flex-direction: column; justify-content: space-between; }
+  .unterzeile { font: 500 26px/1.3 'JetBrains Mono', monospace; letter-spacing: .1em; text-transform: uppercase; color: var(--akzent); margin: 0 0 28px; }
+  .ueberschrift { font-weight: 700; font-size: 136px; line-height: .95; letter-spacing: -.04em; margin: 0; max-width: 1560px; }
+  .ueberschrift em { font-style: normal; color: var(--akzent); }
+  .punkte { list-style: none; margin: 0; padding: 0; font-size: var(--gr, 48px); }
+  .punkte li { display: flex; align-items: baseline; padding: .5em 0; border-top: 1px solid rgba(242, 239, 233, .2); line-height: 1.25; }
+  .punkte .zeit { flex: none; width: 5.2em; font: 400 .8em/1.25 'JetBrains Mono', monospace; color: #c9c4bb; font-variant-numeric: tabular-nums; }
+  .punkte .text { font-weight: 600; letter-spacing: -.015em; }
+  .leer { display: none; }
+
+  .tafel { opacity: 0; transition: opacity .5s ease-in .1s; }
+  .ueberschrift, .unterzeile, .punkte li { opacity: 0; transform: translateY(32px); transition: transform .35s ease-in, opacity .3s ease-in; }
+  .an .tafel { opacity: 1; transition: opacity .5s ease-out; }
+  .an .unterzeile { opacity: 1; transform: none; transition: transform .7s cubic-bezier(.2, .8, .2, 1) .25s, opacity .5s ease-out .25s; }
+  .an .ueberschrift { opacity: 1; transform: none; transition: transform .7s cubic-bezier(.2, .8, .2, 1) .35s, opacity .5s ease-out .35s; }
+  .an .punkte li.sichtbar { opacity: 1; transform: none; transition: transform .6s cubic-bezier(.2, .8, .2, 1) var(--verz, 0s), opacity .45s ease-out var(--verz, 0s); }
+  .ohne-animation, .ohne-animation * { transition: none !important; }
+</style>
+</head>
+<body>
+<div id="wurzel">
+  <div class="tafel">
+    <div class="bild" id="bild"></div>
+    <div class="inhalt" id="inhalt">
+      <div id="kopf">
+        <p class="unterzeile" id="unterzeile"></p>
+        <h1 class="ueberschrift" id="ueberschrift"></h1>
+      </div>
+      <ul class="punkte" id="punkte"></ul>
+    </div>
+  </div>
+</div>
+<script>
+'use strict';
+// Befehle des Grafiktools: update(daten), play(), stop(), next(), sofort().
+const wurzel = document.getElementById('wurzel');
+const liste = document.getElementById('punkte');
+const schriften = Promise.all(['700 136px Archivo', '600 48px Archivo', '500 26px "JetBrains Mono"', '400 38px "JetBrains Mono"'].map((f) => document.fonts.load(f))).catch(() => {});
+let daten = {};
+let soll = false;
+let schritt = 0; // wie viele Punkte bei "nacheinander" schon zu sehen sind
+
+function lies(d) {
+  if (typeof d === 'string') { try { return JSON.parse(d); } catch (e) { return {}; } }
+  return d || {};
+}
+
+const punkte = () => String(daten.punkte || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+const nacheinander = () => daten.punkteZeigen === 'nacheinander';
+
+/** Überschrift: das letzte von mehreren Wörtern in der Akzentfarbe. */
+function setzeUeberschrift(text) {
+  const el = document.getElementById('ueberschrift');
+  const m = /^(.*\s)(\S+)$/.exec(text.trim());
+  el.textContent = m ? m[1] : text;
+  if (m) el.appendChild(document.createElement('em')).textContent = m[2];
+}
+
+/** Zeile wie "09:15 Neues aus der Forschung": Uhrzeit in eigener Spalte. */
+function setzePunkt(li, text) {
+  const m = /^(\d{1,2}[:.]\d{2}(?:\s*[-–]\s*\d{1,2}[:.]\d{2})?)\s+(.+)$/.exec(text);
+  li.textContent = '';
+  if (m) {
+    const zeit = li.appendChild(document.createElement('span'));
+    zeit.className = 'zeit';
+    zeit.textContent = m[1];
+    if (m[1].length > 6) zeit.style.width = '9em';
+  }
+  const t = li.appendChild(document.createElement('span'));
+  t.className = 'text';
+  t.textContent = m ? m[2] : text;
+}
+
+/** Viele Punkte oder lange Überschriften: so weit verkleinern, dass alles ins Bild passt. */
+function passeEin() {
+  const kopf = document.getElementById('kopf');
+  const titel = document.getElementById('ueberschrift');
+  const platz = document.getElementById('inhalt').clientHeight;
+  let g = 136;
+  let p = 48;
+  const setze = () => {
+    titel.style.fontSize = g + 'px';
+    liste.style.setProperty('--gr', p + 'px');
+  };
+  setze();
+  while ((kopf.offsetHeight + 56 + liste.offsetHeight > platz || titel.scrollWidth > titel.clientWidth) && (g > 64 || p > 22)) {
+    if (p > 34 || g <= 64) p -= 2;
+    else g -= 6;
+    if (titel.scrollWidth > titel.clientWidth && g > 64) g -= 6;
+    p = Math.max(p, 22);
+    setze();
+  }
+}
+
+function zeichne() {
+  setzeUeberschrift(daten.ueberschrift || '');
+  const zeile = document.getElementById('unterzeile');
+  zeile.textContent = daten.unterzeile || '';
+  zeile.classList.toggle('leer', !String(daten.unterzeile || '').trim());
+  if (/^#[0-9a-f]{6}$/i.test(daten.farbe || '')) document.body.style.setProperty('--farbe', daten.farbe);
+  if (/^#[0-9a-f]{6}$/i.test(daten.akzent || '')) document.body.style.setProperty('--akzent', daten.akzent);
+  const bild = document.getElementById('bild');
+  bild.style.backgroundImage = daten.hintergrund ? `url("${String(daten.hintergrund).replace(/"/g, '%22')}")` : '';
+  bild.classList.toggle('da', !!daten.hintergrund);
+
+  const texte = punkte();
+  while (liste.children.length > texte.length) liste.lastElementChild.remove();
+  while (liste.children.length < texte.length) liste.appendChild(document.createElement('li'));
+  texte.forEach((t, i) => setzePunkt(liste.children[i], t));
+  passeEin();
+}
+
+/** Markiert die sichtbaren Punkte. Beim Einblenden mit Stufen, damit sie nacheinander kommen. */
+function zeigePunkte(gestaffelt) {
+  const anzahl = nacheinander() ? schritt : liste.children.length;
+  [...liste.children].forEach((li, i) => {
+    li.style.setProperty('--verz', gestaffelt ? (0.55 + i * 0.1) + 's' : '0s');
+    li.classList.toggle('sichtbar', i < anzahl);
+  });
+}
+
+window.update = function (d) {
+  daten = Object.assign({}, daten, lies(d));
+  zeichne();
+  zeigePunkte(false);
+  schriften.then(passeEin); // noch einmal messen, sobald die Schrift geladen ist
+};
+
+window.play = async function () {
+  soll = true;
+  await schriften;
+  if (!soll) return;
+  zeigePunkte(true);
+  wurzel.offsetWidth;
+  wurzel.classList.add('an');
+};
+
+window.stop = function () {
+  soll = false;
+  wurzel.classList.remove('an');
+};
+
+window.next = function () {
+  if (!nacheinander()) return;
+  schritt = Math.min(schritt + 1, liste.children.length);
+  zeigePunkte(false);
+};
+
+window.sofort = function () {
+  soll = true;
+  wurzel.classList.add('ohne-animation', 'an');
+  zeigePunkte(false);
+  wurzel.offsetWidth;
+  wurzel.classList.remove('ohne-animation');
+};
+</script>
+</body>
+</html>

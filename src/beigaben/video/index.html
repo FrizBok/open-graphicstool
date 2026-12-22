@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Video</title>
+<link rel="stylesheet" href="schrift/schrift.css">
+<style>
+  /* Video-Vorlage des Offline-Grafiktools. Welche Videos und Texte sie zeigt, steht unten im Block "einstellungen".
+     Am einfachsten im Programm ändern: Vorbereiten, Vorlagen, „Video und Texte einrichten“. */
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+  body { font-family: Archivo, sans-serif; }
+  #wurzel { position: absolute; inset: 0; opacity: 0; transition: opacity .4s ease-in; }
+  #wurzel.an { opacity: 1; transition: none; }
+  video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: contain; visibility: hidden; }
+  video.da { visibility: visible; }
+  .text { position: absolute; white-space: pre-line; line-height: 1.15; opacity: 0; transition: opacity .2s ease-in; }
+  .texte-an .text { opacity: 1; transition: opacity .4s ease-out; }
+  .ohne-animation, .ohne-animation * { transition: none !important; }
+</style>
+</head>
+<body>
+<div id="wurzel"></div>
+<script type="application/json" id="einstellungen">
+{ "videos": { "ein": "ein.webm" }, "ende": "stehen", "ton": false, "texte": [] }
+</script>
+<script>
+'use strict';
+const wurzel = document.getElementById('wurzel');
+const plan = JSON.parse(document.getElementById('einstellungen').textContent);
+// Ton nur in der echten Ausgabe, nie in den Vorschaubildern der Bedienung.
+let mitTon = false;
+try { mitTon = plan.ton === true && parent.location.pathname === '/ausgabe' && !/vorschau/.test(parent.location.search); } catch (e) { /* fremde Seite */ }
+
+const videos = {};
+for (const teil of ['ein', 'steht', 'aus']) {
+  if (!plan.videos[teil]) continue;
+  const v = document.createElement('video');
+  v.src = plan.videos[teil];
+  v.preload = 'auto';
+  v.playsInline = true;
+  v.muted = !mitTon;
+  v.loop = teil === 'steht' || (teil === 'ein' && !plan.videos.steht && plan.ende === 'schleife');
+  wurzel.appendChild(videos[teil] = v);
+}
+const texte = plan.texte.map((t) => {
+  const el = document.createElement('div');
+  el.className = 'text';
+  el.style.cssText = `left:${t.x}%;top:${t.y}%;width:${t.breite}%;color:${t.farbe};font-weight:${t.fett ? 700 : 400};text-align:${{ mitte: 'center', rechts: 'right' }[t.ausrichtung] || 'left'}`;
+  wurzel.appendChild(el);
+  return { el, plan: t };
+});
+
+let daten = {};
+let lauf = 0;          // zählt jede Einblendung, damit alte Zeitgeber nichts mehr tun
+let sichtbar = null;
+let texteTimer;
+
+const bereit = (v, ab, max) => v.readyState >= ab ? Promise.resolve() : new Promise((ok) => {
+  v.addEventListener(ab > 1 ? 'canplaythrough' : 'loadedmetadata', ok, { once: true });
+  v.addEventListener('error', ok, { once: true });
+  setTimeout(ok, max);
+});
+const starte = (v) => v.play().catch(() => { v.muted = true; return v.play().catch(() => {}); });
+
+/** Zeigt ein Video. Das vorige verschwindet erst, wenn das neue sein erstes Bild hat, sonst flackert es. */
+function zeige(v) {
+  const alt = sichtbar;
+  sichtbar = v;
+  const wechsel = () => {
+    if (sichtbar !== v) return;
+    v.classList.add('da');
+    if (alt && alt !== v) { alt.classList.remove('da'); alt.pause(); }
+  };
+  if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(wechsel);
+  else v.addEventListener('timeupdate', wechsel, { once: true });
+}
+
+function setze() {
+  for (const { el, plan: t } of texte) {
+    el.textContent = daten[t.feld] == null ? '' : String(daten[t.feld]);
+    let g = t.groesse;
+    el.style.fontSize = g + 'px';
+    while (g > t.groesse / 2 && el.scrollWidth > el.clientWidth) el.style.fontSize = --g + 'px';
+  }
+}
+
+window.update = (d) => {
+  daten = Object.assign({}, daten, typeof d === 'string' ? JSON.parse(d || '{}') : d);
+  setze();
+  document.fonts.ready.then(setze);
+};
+
+window.play = async () => {
+  const ich = ++lauf;
+  const { ein, steht } = videos;
+  clearTimeout(texteTimer);
+  wurzel.classList.remove('ohne-animation', 'texte-an');
+  await bereit(ein, 4, 3000);
+  if (ich !== lauf) return;
+  ein.currentTime = 0;
+  wurzel.classList.add('an');
+  ein.onended = () => {
+    if (ich !== lauf) return;
+    if (steht) { steht.currentTime = 0; zeige(steht); starte(steht); }
+    else if (plan.ende === 'weg') wurzel.classList.remove('an', 'texte-an');
+  };
+  zeige(ein);
+  await starte(ein);
+  if (ich === lauf) texteTimer = setTimeout(() => wurzel.classList.add('texte-an'), (plan.texteAb || 0) * 1000);
+};
+
+window.stop = () => {
+  const ich = ++lauf;
+  clearTimeout(texteTimer);
+  wurzel.classList.remove('texte-an');
+  const { aus } = videos;
+  if (!aus) return void wurzel.classList.remove('an');
+  aus.currentTime = 0;
+  aus.onended = () => { if (ich === lauf) wurzel.classList.remove('an'); };
+  zeige(aus);
+  starte(aus);
+};
+
+window.next = () => {};
+
+// Stehend zeigen, ohne das Einblenden noch einmal abzuspielen.
+window.sofort = async () => {
+  const ich = ++lauf;
+  const { ein, steht } = videos;
+  const v = steht || ein;
+  if (!steht && plan.ende === 'weg') {
+    // In der Ausgabe ist so ein Video längst vorbei. Im Vorschaubild soll man es trotzdem erkennen.
+    let vorschau = true;
+    try { vorschau = parent.location.pathname !== '/ausgabe'; } catch (e) { /* fremde Seite */ }
+    if (!vorschau) return;
+  }
+  await bereit(v, 1, 5000);
+  if (ich !== lauf) return;
+  wurzel.classList.add('ohne-animation', 'an', 'texte-an');
+  if (v.loop) { zeige(v); starte(v); }
+  else { v.currentTime = plan.ende === 'weg' ? v.duration / 2 : Math.max(0, v.duration - 0.05); sichtbar = v; v.classList.add('da'); }
+  wurzel.offsetWidth;
+  wurzel.classList.remove('ohne-animation');
+};
+</script>
+</body>
+</html>

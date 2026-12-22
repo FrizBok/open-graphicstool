@@ -1,0 +1,42 @@
+// Macht aus den gespeicherten Feldern das, was eine Vorlage in update() bekommt:
+// fertige Bildadressen, Uhren in der Zeit dieses PCs, Listen mit Inhalt.
+// Ausgabe und Vorschau benutzen dieselbe Funktion, damit beide immer dasselbe zeigen.
+
+import { istSchleife, MAZ_ID, vorlageVon } from '../kern/maz.ts';
+import type { Felddaten, MazStand, Produktion, Uhrwert } from '../kern/typen.ts';
+
+/** Was die Seite für MAZen (maz.ts) zusätzlich zu ihren Feldern bekommt. */
+export interface MazDaten {
+  /** Adresse des Videos, leer = keines. */
+  video: string;
+  uebergang: string;
+  lautstaerke: number;
+  schleife: boolean;
+  transparent: boolean;
+  /** null im Vorschaubild. Zeiten in der Uhr dieses PCs. */
+  stand: MazStand | null;
+}
+
+/** `uhrVersatz`: wie viele Millisekunden die Uhr dieses PCs hinter der des Grafik-PCs liegt. */
+export function datenFuerVorlage(produktion: Produktion | null, vorlage: string, felddaten: Felddaten, uhrVersatz: number, maz: MazStand | null = null): string {
+  const dateiAdresse = (w: string) =>
+    w && !/^(data:|blob:|https?:|\/)/i.test(w) && produktion ? `/p/${encodeURIComponent(produktion.id)}/medien/${w.split('/').map(encodeURIComponent).join('/')}` : w;
+  const uhr = (u: Uhrwert) => ({ modus: u.modus, uhrzeit: u.uhrzeit, laeuft: u.ziel !== null, ziel: u.ziel === null ? null : Math.round(u.ziel - uhrVersatz), rest: u.rest / 1000, dauer: u.dauer });
+
+  const daten: Record<string, unknown> = { ...felddaten };
+  if (vorlage === MAZ_ID) {
+    daten.schleife = istSchleife(felddaten);
+    daten.transparent = produktion?.videos.find((v) => v.pfad === felddaten.video)?.transparent ?? false;
+    daten.stand = maz && { ...maz, start: maz.start === null ? null : Math.round(maz.start - uhrVersatz) };
+  }
+  for (const f of vorlageVon(produktion, vorlage)?.felder ?? []) {
+    const w = daten[f.id];
+    if ((f.typ === 'bild' || f.typ === 'video') && typeof w === 'string') daten[f.id] = dateiAdresse(w);
+    else if (f.typ === 'uhr' && typeof w === 'object' && w) daten[f.id] = uhr(w as Uhrwert);
+    else if (f.typ === 'liste') {
+      const eintraege = produktion?.listen.find((l) => l.id === w)?.eintraege ?? [];
+      daten[f.id] = eintraege.filter((x) => x.aktiv).map((x) => ({ id: x.id, name: x.name, text: x.text, bild: dateiAdresse(x.bild) }));
+    }
+  }
+  return JSON.stringify(daten);
+}

@@ -1,1 +1,200 @@
-# open-graphicstool
+# Offline-Grafiktool
+
+Desktop-Programm für Stream-Grafiken (Bauchbinden, Vollbilder, Spielstände), das ohne Internet läuft. Die Grafiken gehen als Browser-Quelle an OBS oder vMix, als Vollbild auf einen weiteren Bildschirm oder in einen Bildmischer (HDMI, DisplayPort, USB-C) und als NDI-Quelle ins Netzwerk.
+
+Der Plan steht in [docs/plan.md](docs/plan.md). Gebaut wird in fünf Stufen. **Stand: Stufe 3 (Vorbereiten, Live, Ablauf, Countdown, Companion, Tastenkürzel, Bedienung von anderen Geräten, neue Vorlagen von Claude, aus HTML-Seiten und Videos), dazu die Ausgabe auf Bildschirme, SDI und NDI aus den Stufen 4 und 5 und die MAZen.**
+
+## Installieren
+
+Die Programmdateien entstehen automatisch auf GitHub unter **Actions → „Tests und Programmdateien“ → ein Lauf → Artifacts**.
+
+| System | Datei | Hinweis beim ersten Start |
+|---|---|---|
+| Windows | `Offline-Grafiktool-…-Windows-Installer.exe` (installiert mit Startmenü-Eintrag) oder `…-Windows-ohne-Installation.exe` (startet direkt, zum Beispiel vom USB-Stick) | Windows zeigt „Der Computer wurde durch Windows geschützt“. Auf **Weitere Informationen → Trotzdem ausführen** klicken. Danach fragt die Windows-Firewall, ob das Programm ins Netzwerk darf: **Private Netzwerke** erlauben, sonst erreichen OBS auf einem anderen PC und Bedienplätze im Netzwerk das Tool nicht. |
+| macOS | `Offline-Grafiktool-…-macOS-arm64.dmg` (Apple-Chip M1 und neuer) oder `…-macOS-x64.dmg` (Intel) | Das Programm ist nicht bei Apple signiert. Nach dem ersten Doppelklick meldet macOS, dass es nicht geöffnet werden kann. Dann **Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen** wählen. Meldet macOS „beschädigt“, im Terminal einmal `xattr -dr com.apple.quarantine "/Applications/Offline-Grafiktool.app"` ausführen. |
+
+Die macOS-Version wird automatisch gebaut und getestet, ist aber noch nicht an einem echten Mac ausprobiert.
+
+## Erster Start
+
+Beim ersten Start legt das Programm den Ordner **Dokumente/Offline-Grafiktool/Produktionen** an und darin eine **Beispiel-Produktion** mit drei Vorlagen: Bauchbinde, Vollbild mit Titel und Spielstand.
+
+Das Programmfenster ist die Bedienoberfläche mit zwei Bereichen, oben in der Mitte umschaltbar.
+
+**Vorbereiten**
+- **Grafiken:** links die Liste, in der Mitte die Vorschau, rechts der Inhalt. „Neue Grafik“ legt eine aus einer Vorlage an. Eingaben speichert das Programm von selbst, auf Sendung gehen sie dadurch nicht. Ziehen ändert die Reihenfolge.
+- „Im Ablauf verwenden“ (unter „Weitere Einstellungen“) legt fest, ob die Grafik zum Ablauf gehört oder jederzeit bereitsteht, zum Beispiel Sponsoren oder Spielstand.
+- **Logos:** Listen wie Sponsoren. Hochladen, sortieren, ein- und ausschalten. Änderungen gelten sofort in allen Grafiken, die die Liste zeigen, auch auf Sendung.
+- **Vorlagen:** alle Vorlagen der Produktion ansehen, mit eigenen Texten ausprobieren, neue holen. Mehr dazu unter „Neue Vorlagen holen“.
+- **Importieren:** Grafikpakete und gesicherte Produktionen als ZIP, eigene HTML-Seiten, Videos, Logos und Bilder, Tabellen aus Excel (`.xlsx`) oder CSV. Dateien lassen sich auch einfach ins Fenster ziehen.
+
+**Live**
+- **Übersicht:** alle Grafiken. Ein Klick blendet ein, der nächste blendet aus.
+- **Ablauf:** „Weiter“ (oder die Leertaste) blendet die letzte Grafik aus und die nächste ein. Grafiken außerhalb des Ablaufs bleiben stehen.
+- **Rechts:** das Sendebild und alles, was läuft, mit Knöpfen für Countdown und Punkte. „Ändern“ öffnet den Inhalt, wirksam wird er erst mit „Übernehmen“.
+
+**Tasten im Bereich „Live“**
+
+| Taste | Wirkung |
+|---|---|
+| Leertaste | „Weiter“ im Ablauf |
+| Ziffer oder Buchstabe | blendet die Grafik mit dieser Taste ein, beim nächsten Druck wieder aus. Welche Taste zu welcher Grafik gehört, stellst du unter „Vorbereiten“ in „Weitere Einstellungen“ ein. |
+| Entf | blendet alles aus |
+
+Die Tasten wirken, solange das Fenster des Grafiktools vorn ist und du gerade nicht in ein Textfeld schreibst.
+
+Rot heißt immer „auf Sendung“. Ein Klick auf den Namen der Produktion oben links öffnet **Produktion und Ausgabe**. Links stehen die Themen mit ihrem Stand (Produktion, OBS und vMix, Bildschirme, SDI, NDI, Ton, andere Geräte, Stream Deck), rechts die Einstellungen dazu.
+
+Schließt du das Programm, während Grafiken auf Sendung sind, fragt es nach.
+
+## Neue Vorlagen holen
+
+**Mit Claude, ohne zusätzliche Kosten**
+
+1. **Vorbereiten → Vorlagen → Mit Claude erstellen → Bauanleitung kopieren.**
+2. In einen neuen Chat auf claude.ai einfügen und darunter schreiben, was für eine Grafik du brauchst. Skizzen und Logos kannst du dort anhängen.
+3. Die ganze Antwort kopieren, im Grafiktool einfügen, **Vorlage übernehmen**.
+
+Meldet das Tool Fehler oder Hinweise, kopiert „Für Claude kopieren“ sie so, dass du sie im selben Chat einfügen kannst. „Mit Claude ändern“ nimmt eine vorhandene Vorlage mit. Mit Claude Code geht es direkter: im Ordner „Produktionen“ öffnen, dort liegt eine `CLAUDE.md` mit allen Regeln, und neue oder geänderte Vorlagen erscheinen von selbst im Programm.
+
+**Eigene HTML-Seite:** ins Fenster ziehen und ankreuzen, welche Texte und Bilder sich ändern lassen. Gehören Bilder oder Schriften dazu, alles zusammen als ZIP.
+
+**Video mit Transparenz:** WebM-Dateien (VP9 mit Alphakanal) ins Fenster ziehen, einzeln oder getrennt für Einblenden, Stehen und Ausblenden. Texte lassen sich darüberlegen und mit der Maus verschieben. Beim Importieren dafür „Grafik“ wählen. MP4 und MOV können nicht durchsichtig sein, sie werden immer eine MAZ.
+
+**Produktion sichern:** auf den Namen der Produktion klicken → **Als ZIP sichern**. Die Datei lässt sich auf einem anderen PC importieren.
+
+## MAZen: fertige Videos mit Ton
+
+1. Video ins Fenster ziehen, oder **Neue Grafik → MAZ** und dort hochladen. Es wird in die Produktion kopiert und darf beliebig groß sein.
+2. Unter „Vorbereiten“ festlegen, was am Ende passiert: ausblenden, weiter im Ablauf, letztes Bild stehen lassen oder von vorn. Folgt im Ablauf gleich die nächste MAZ, schließt sie ohne Lücke an.
+3. In „Live“ zeigt die laufende MAZ ihre Restzeit, dazu Pause, Von vorn, Vor- und Zurückspringen, Lautstärke und Pegel.
+
+**Formate:** am besten **MP4 mit H.264 und AAC-Ton**, das kann jeder PC. MOV geht mit demselben Inhalt, WebM ebenfalls. ProRes und DNxHD gehen nicht, HEVC (H.265) nur, wenn der PC es abspielen kann. Das Programm prüft jedes Video beim Hochladen und sagt, wenn etwas nicht passt.
+
+**Ton:** Unter **Produktion und Ausgabe → Ton** steht, wo er zu hören ist. Überall sonst bleiben die Videos stumm, auch auf Bildschirmen und in der Vorschau.
+
+| Auswahl | Wofür |
+|---|---|
+| OBS und vMix | Der Ton kommt mit dem Bild über die Adresse der Ausgabe. In OBS in den Eigenschaften der Browser-Quelle **„Audio über OBS steuern“** einschalten, dann erscheint sie im Audiomixer. |
+| Gerät am Grafik-PC | Lautsprecher, Klinke, Audio-Interface oder HDMI. Fehlt das gewählte Gerät, warnt das Programm und spielt nicht auf einem anderen. |
+| NDI | Der Ton steckt in derselben NDI-Quelle wie das Bild. |
+| SDI (DeckLink) | Der Ton steckt im SDI-Signal, Kanal 1 und 2. Im Bildmischer den Ton des Eingangs einschalten, auf dem das Bild ankommt. |
+
+**Tonmeter:** Links und rechts getrennt, in Dezibel, mit dem höchsten Wert seit Beginn. Ein Klick auf „Spitze“ setzt ihn zurück. Steht dort „Übersteuert“, den Ton leiser stellen. Unter „Vorbereiten“ misst es beim Abspielen der Vorschau, auch wenn sie stumm ist, mit der eingestellten Lautstärke. So lässt sich der Ton vor der Sendung prüfen. Safari (iPhone, iPad) kann dort nicht messen.
+
+In „Live“ zeigt es, was wirklich abgespielt wird. Bleibt es leer, hat keine Quelle die Ausgabe geöffnet oder der Ton ist überall aus.
+
+Vor der Sendung einmal mit dem eigenen Aufbau ausprobieren, dass Bild und Ton zusammenpassen: Bildmischer und Audio-Interface verzögern unterschiedlich.
+
+## In OBS einrichten
+
+1. Quelle hinzufügen → **Browser**.
+2. URL: `http://localhost:8090/ausgabe` (läuft OBS auf einem anderen PC, die Netzwerk-Adresse aus der Bedienoberfläche nehmen).
+3. Breite und Höhe wie die Auflösung der Produktion, voreingestellt **1920 × 1080**.
+4. Häkchen bei **„Quelle herunterfahren, wenn nicht sichtbar“** und **„Browser aktualisieren, wenn Szene aktiv wird“** weglassen.
+
+Der Hintergrund ist durchsichtig. Lädt OBS die Quelle neu, erscheinen laufende Grafiken sofort wieder an ihrem Platz.
+
+## In vMix einrichten
+
+1. **Add Input → Web Browser**.
+2. URL wie bei OBS, Auflösung wie die Produktion.
+3. Den Input als Overlay legen. Die Transparenz bleibt erhalten.
+
+## Ausgabe auf einem weiteren Bildschirm (HDMI)
+
+1. Bildschirm oder Bildmischer anschließen und in Windows **Windows-Taste + P → Erweitern** wählen. Der Bildschirm mit dem Grafiktool bleibt der **Hauptbildschirm** (Einstellungen → System → Anzeige).
+2. Im Grafiktool oben links auf den Namen der Produktion klicken. Unter **Bildschirme (HDMI)** beim gewünschten Bildschirm auswählen, was er zeigen soll:
+
+| Auswahl | Wofür |
+|---|---|
+| Bild auf Schwarz | Bildschirm oder Beamer, oder als Fill für den Bildmischer |
+| Bild auf Grün, Bild auf Blau | Bildmischer mit nur einem freien Eingang, stanzen mit Chroma-Key. Weiche Kanten leiden darunter. |
+| Maske (Schwarz-Weiß) | Key für den Bildmischer, zusammen mit „Bild auf Schwarz“ auf einem zweiten Ausgang |
+
+Die Ausgabe füllt den Bildschirm ganz aus und liegt über allen Programmen und der Taskleiste. Beim Wechseln zwischen Programmen, auch mit Alt + Tab, bleibt sie stehen. Der PC schaltet den Bildschirm nicht ab, solange sie läuft. Wird er abgesteckt, erscheint die Ausgabe nie auf einem anderen, und beim Anstecken geht sie von selbst weiter. Nach einem Neustart des Programms ist sie wieder da.
+
+**Einblendungen von Windows** liegen über jedem Programmfenster, das kann kein Programm verhindern:
+
+- Vor der Sendung **„Nicht stören“** einschalten (Einstellungen → System → Benachrichtigungen). Je nach Windows-Version erscheinen Benachrichtigungen sonst auf allen Bildschirmen.
+- Hält man Alt + Tab gedrückt, erscheint die Übersicht der Programme, beim Ändern der Lautstärke die kleine Anzeige. Beides gehört auf den Hauptbildschirm, deshalb darf der HDMI-Ausgang nicht der Hauptbildschirm sein. Vor der ersten Sendung einmal am eigenen PC ausprobieren.
+- Windows-Taste + Tab zeigt alle Fenster auf allen Bildschirmen. Während der Sendung nicht benutzen.
+
+Verdeckt die Ausgabe einmal die Bedienoberfläche, schaltet **Strg + Umschalt + F12** alle Bildschirme ab.
+
+**Blackmagic-Bildmischer mit Bild und Maske:** Beide Ausgänge des PCs auf dieselbe Auflösung und Bildrate stellen, passend zum Mischer. Im Keyer „Luma“ oder „Linear“ das Bild als Fill Source und die Maske als Key Source wählen und **„Pre Multiplied Key“** einschalten. Beide Ausgänge starten jede Einblendung gemeinsam. Weil Windows jeden Bildschirm für sich ausgibt, können sie trotzdem um ein Bild auseinanderliegen.
+
+Mit einer DeckLink-Karte kommen Bild und Maske immer genau zueinander an, siehe nächster Abschnitt.
+
+## SDI über eine DeckLink-Karte
+
+Nur unter Windows. Die Karte ist für Windows kein Bildschirm, deshalb kann hier nichts anderes ins Bild kommen.
+
+1. Auf dem Grafik-PC den Treiber **Desktop Video** von Blackmagic installieren.
+2. Für Bild und Maske zusammen braucht es zwei SDI-Anschlüsse. Bei der **DeckLink Duo 2** im Programm **Blackmagic Desktop Video Setup** den ersten Ausgang öffnen und unter **Connector Mapping** „SDI 1 & SDI 2“ wählen.
+3. Im Grafiktool unter **Produktion und Ausgabe → SDI (DeckLink)** den Ausgang, „Bild und Maske“ und das Videoformat wählen. Es muss zum Mischer passen, zum Beispiel 1080p50 oder 1080i50.
+4. Laut Blackmagic führt bei der Duo 2 **SDI 1 die Maske (Key)** und **SDI 2 das Bild (Fill)**. Am Mischer im Keyer „Luma“ oder „Linear“ beide so auswählen und **„Pre Multiplied Key“** einschalten.
+
+Ein Ausgang mit nur einem Anschluss gibt das Bild auf Schwarz, Grün oder Blau aus. Die Karte lässt sich immer nur von einem Programm benutzen. Hat OBS oder vMix sie gerade, zeigt das Grafiktool das an und startet von selbst, sobald sie frei ist. Die Ausgabe ist etwa 0,1 Sekunden verzögert, damit kurze Hänger am PC nicht zu sehen sind.
+
+## NDI
+
+1. Auf dem Grafik-PC einmal die kostenlosen [NDI Tools](https://ndi.video/tools/) installieren. Sie bringen die NDI-Runtime mit, danach braucht es kein Internet mehr.
+2. Im Grafiktool unter **Produktion und Ausgabe → NDI** das Häkchen setzen und die Bildrate wählen (voreingestellt 50).
+3. In vMix **Add Input → NDI**, in OBS mit dem Plugin DistroAV die Quelle **„… (Grafiktool)“** wählen.
+
+Das Bild kommt mit Transparenz an, in der Auflösung der Produktion. Der Grafik-PC rechnet dafür jedes Bild selbst um. In Full HD mit 50 Bildern reicht ein normaler PC, bei 4K besser 25 Bilder einstellen. Fragt die Windows-Firewall, das Programm für private Netzwerke erlauben.
+
+NDI® is a registered trademark of Vizrt NDI AB. [ndi.video](https://ndi.video/)
+
+## Ebenen
+
+Jede Vorlage hat eine Standard-Ebene (Spielstand 1, Bauchbinde 2, Vollbild 3). Jede Ebene zeigt höchstens eine Grafik, höhere Ebenen liegen über niedrigeren. Wird auf einer Ebene etwas Neues eingeblendet, blendet das Alte vorher aus. Die Ebene lässt sich bei jeder vorbereiteten Grafik unter „Weitere Einstellungen“ ändern.
+
+Soll OBS oder der Mischer Ebenen getrennt bekommen, gibt es Adressen nur für eine Ebene, zum Beispiel `http://localhost:8090/ausgabe?ebene=2`.
+
+## Auflösung
+
+Die Auflösung stellst du pro Produktion ein (**Produktion und Ausgabe → Name und Auflösung ändern**): 720p, 1080p, 1440p, 4K oder ein eigenes Maß, zum Beispiel 1080 × 1920 für Hochformat. Vorlagen werden passend vergrößert oder verkleinert. Passt das Seitenverhältnis einer Vorlage nicht zur Produktion, zeigt die Bedienoberfläche einen Hinweis, und es bleibt ein Rand frei.
+
+## Bedienung von einem anderen Gerät
+
+Die Bedienoberfläche ist auch im Browser eines anderen Geräts im selben Netzwerk erreichbar, die Adresse steht unter **Produktion und Ausgabe → Andere Geräte**, auch als QR-Code fürs Handy. Alle Bedienplätze sehen denselben Stand.
+
+Am Grafik-PC stellst du dort ein, wer bedienen darf:
+
+- **Frei:** jedes Gerät im selben Netzwerk (Voreinstellung).
+- **Mit PIN:** Andere Geräte fragen beim ersten Öffnen nach der PIN und merken sie sich. Eine neue PIN meldet alle wieder ab. Nach fünf falschen Versuchen ist ein Gerät 30 Sekunden gesperrt.
+- **Aus:** nur der Grafik-PC selbst.
+
+Die Ausgabe für OBS und vMix ist davon nicht betroffen, sie braucht nie eine PIN. Sie zeigt nur, was auf Sendung ist. Die Verbindung ist nicht verschlüsselt: In einem fremden WLAN schützt die PIN vor Neugierigen, aber nicht vor jemandem, der den Datenverkehr mitliest.
+
+## Stream Deck mit Companion
+
+Für Bitfocus Companion ab Version 5.0 gibt es ein eigenes Modul, der Download liegt unter **Produktion und Ausgabe → Stream Deck**. Es zeigt, was auf Sendung ist, und neue Grafiken und Funktionen erscheinen darin von selbst. Einrichten und Bedienen: [docs/companion.md](docs/companion.md).
+
+## Ordner einer Produktion
+
+```
+Dokumente/Offline-Grafiktool/Produktionen/
+  Beispiel-Produktion/
+    produktion.json      Name und Auflösung
+    vorlagen/
+      bauchbinde/
+        vorlage.json     Beschreibung der Felder
+        index.html       die Grafik selbst
+        schrift/         Schriften, liegen im Ordner (kein Internet nötig)
+    ablauf.json          vorbereitete Grafiken (entsteht beim ersten Speichern)
+    listen/              gemeinsame Listen, zum Beispiel sponsoren.json
+    medien/              Logos, Fotos, Hintergründe für Bildfelder
+```
+
+Eine Produktion ist ein normaler Ordner. Du kannst ihn kopieren und sichern. Wie eine Vorlage aufgebaut ist, steht in [docs/vorlagenformat.md](docs/vorlagenformat.md).
+
+## Für Entwickler
+
+Siehe [docs/entwicklung.md](docs/entwicklung.md).
+
+## Lizenz
+
+© 2026 FrizBok. Alle Rechte vorbehalten, siehe [LICENSE](LICENSE). Das Companion-Modul steht unter der MIT-Lizenz. Schriften und Bibliotheken anderer stehen unter ihren eigenen Lizenzen.

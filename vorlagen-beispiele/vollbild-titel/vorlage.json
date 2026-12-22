@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "name": "Vollbild mit Titel",
+  "beschreibung": "Deckt das ganze Bild ab. Das letzte Wort der Überschrift steht in der Akzentfarbe, Uhrzeiten am Anfang einer Zeile bekommen eine eigene Spalte.",
+  "ebene": 3,
+  "aufloesung": { "breite": 1920, "hoehe": 1080 },
+  "ausblendDauer": 700,
+  "felder": [
+    { "id": "unterzeile", "typ": "text", "label": "Zeile über der Überschrift (leer = ohne)", "beispiel": "Saal 1 · Moderation: Prof. Max Muster" },
+    { "id": "ueberschrift", "typ": "text", "label": "Überschrift", "beispiel": "Programm am Vormittag." },
+    { "id": "punkte", "typ": "mehrzeilig", "label": "Punkte (einer pro Zeile)", "beispiel": "09:00 Begrüßung\n09:15 Neues aus der Forschung\n10:30 Kaffeepause" },
+    { "id": "punkteZeigen", "typ": "auswahl", "label": "Punkte zeigen", "optionen": [{ "wert": "alle", "label": "Alle sofort" }, { "wert": "nacheinander", "label": "Mit „Weiter“" }], "beispiel": "alle" },
+    { "id": "hintergrund", "typ": "bild", "label": "Hintergrundbild (optional)" },
+    { "id": "farbe", "typ": "farbe", "label": "Grundfarbe", "beispiel": "#0c0b0a" },
+    { "id": "akzent", "typ": "farbe", "label": "Akzentfarbe", "beispiel": "#2fd4ec" }
+  ]
+}

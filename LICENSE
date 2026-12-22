@@ -1,0 +1,21 @@
+Copyright (c) 2026 FrizBok. Alle Rechte vorbehalten.
+
+Der Quelltext ist einsehbar, aber nicht frei lizenziert. Ohne vorherige schriftliche Erlaubnis des Rechteinhabers darf er
+weder ganz noch in Teilen genutzt, kopiert, verändert, weitergegeben oder verkauft werden. Davon unberührt bleibt, was das
+Gesetz oder die Nutzungsbedingungen von GitHub erlauben, zum Beispiel das Ansehen und das Anlegen eines Forks auf GitHub.
+
+Ausgenommen ist der Ordner companion-modul: Er steht unter der MIT-Lizenz, weil Bitfocus Companion das für Module verlangt.
+
+Mitgelieferte und benutzte Werke anderer stehen unter ihren eigenen Lizenzen:
+
+- Schriften Archivo und JetBrains Mono: SIL Open Font License 1.1, der Text liegt jeweils neben den Schriftdateien (OFL-*.txt).
+- Bibliotheken aus npm: Lizenz des jeweiligen Pakets, siehe package-lock.json und companion-modul/package-lock.json.
+
+--
+
+Copyright (c) 2026 FrizBok. All rights reserved.
+
+The source code is publicly visible but not openly licensed. No part of it may be used, copied, modified, distributed or sold
+without prior written permission of the copyright holder, except as permitted by law or by the GitHub Terms of Service.
+The folder companion-modul is excluded and licensed under the MIT License, as Bitfocus Companion requires for its modules.
+Third-party fonts and libraries remain under their own licenses, as listed above.

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Ausgabe – Offline-Grafiktool</title>
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+  #buehne { position: absolute; left: 0; top: 0; overflow: hidden; transform-origin: 0 0; }
+  .ebene { position: absolute; inset: 0; pointer-events: none; }
+  .ebene iframe { position: absolute; left: 0; top: 0; border: 0; margin: 0; padding: 0; background: transparent; transform-origin: 0 0; overflow: hidden; }
+  /* Fenster des Programms auf einem Bildschirm: ohne Mauszeiger, mit deckendem Hintergrund. */
+  html[data-fenster] body { cursor: none; }
+  html[data-fenster='schwarz'] body, html[data-fenster='maske'] body { background: #000; }
+  html[data-fenster='gruen'] body { background: #00ff00; }
+  html[data-fenster='blau'] body { background: #0000ff; }
+  html[data-fenster='maske'] #buehne { filter: url(#maske); }
+  #hinweis { position: fixed; left: 12px; top: 12px; z-index: 1000; font: 600 14px system-ui, sans-serif; color: #fff; background: #b3261e; padding: 6px 10px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<div id="buehne"></div>
+<!-- Deckkraft als Grauwert: undurchsichtig wird weiß, durchsichtig schwarz. Damit stanzt der Bildmischer. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <filter id="maske" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+    <feColorMatrix values="0 0 0 1 0  0 0 0 1 0  0 0 0 1 0  0 0 0 0 1" />
+  </filter>
+</svg>
+<div id="hinweis" hidden>Keine Verbindung zum Grafiktool</div>
+<script src="/ausgabe.js"></script>
+</body>
+</html>

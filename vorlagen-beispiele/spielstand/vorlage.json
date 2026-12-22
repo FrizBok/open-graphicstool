@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "name": "Spielstand",
+  "beschreibung": "Kleiner Spielstand oben links für Sport und E-Sport. Punkte zählst du im Bereich „Live“ per Knopf.",
+  "ebene": 1,
+  "aufloesung": { "breite": 1920, "hoehe": 1080 },
+  "ausblendDauer": 500,
+  "felder": [
+    { "id": "heim", "typ": "text", "label": "Team links", "beispiel": "HEIM" },
+    { "id": "heimPunkte", "typ": "zahl", "label": "Punkte links", "min": 0, "schritt": 1, "beispiel": 0, "knoepfe": { "minus": "−1", "plus": "+1" } },
+    { "id": "gast", "typ": "text", "label": "Team rechts", "beispiel": "GAST" },
+    { "id": "gastPunkte", "typ": "zahl", "label": "Punkte rechts", "min": 0, "schritt": 1, "beispiel": 0, "knoepfe": { "minus": "−1", "plus": "+1" } },
+    { "id": "info", "typ": "text", "label": "Info, zum Beispiel 2. HZ (leer = ohne)", "beispiel": "1. HZ" },
+    { "id": "akzent", "typ": "farbe", "label": "Akzentfarbe", "beispiel": "#2fd4ec" }
+  ]
+}
