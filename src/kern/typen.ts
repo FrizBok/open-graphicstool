@@ -258,7 +258,7 @@ export interface PegelNachricht {
   werte: [number, number];
 }
 
-export type ServerNachricht = ZustandNachricht | VorlagenFehlerNachricht | AusgabenNachricht | PegelNachricht;
+export type ServerNachricht = ZustandNachricht | VorlagenFehlerNachricht | AusgabenNachricht | PegelNachricht | UpdateNachricht;
 
 export interface Adresse {
   name: string;
@@ -370,6 +370,26 @@ export interface AusgabenStand {
 /** Nur an Bedienoberflächen. */
 export interface AusgabenNachricht extends AusgabenStand {
   art: 'ausgaben';
+}
+
+/** Neue Versionen des Programms, siehe updates.ts. */
+export interface UpdateStand {
+  /** Die laufende Version. */
+  version: string;
+  automatisch: boolean;
+  phase: 'bereit' | 'sucht' | 'laedt' | 'installiert';
+  /** Fortschritt beim Herunterladen, 0 bis 1. */
+  anteil: number;
+  neu: { version: string; datum: string; text: string; groesse: number } | null;
+  /** Zeitpunkt der letzten Suche, die geklappt hat. */
+  zuletzt: number | null;
+  fehler: string | null;
+  /** So endet der Name der Datei, die zu dieser Installation passt. */
+  endung: string;
+}
+/** Nur an die Bedienoberfläche am Grafik-PC selbst. */
+export interface UpdateNachricht extends UpdateStand {
+  art: 'updates';
 }
 
 /** Bedienung von anderen Geräten: ohne Hürde, nur mit PIN oder gar nicht. */

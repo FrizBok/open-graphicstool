@@ -54,15 +54,23 @@ test('MP4 mit Ton auf dem gewählten Gerät, sonst überall stumm', async () => 
     await bis(async () => (await film()).stumm);
     assert.match((await p.api<Antwort>('GET', '/api/ton')).fehler, /Focusrite USB.*nicht angeschlossen/);
     // Andere Kennung, gleicher Name, zum Beispiel an einem anderen USB-Anschluss.
+    // Während die Seite noch nach dem Gerät sucht, ändert sich etwas anderes an der Sendung. Das darf die Suche nicht abwürgen.
+    await ton.evaluate(() => {
+      const suche = navigator.mediaDevices.enumerateDevices.bind(navigator.mediaDevices);
+      navigator.mediaDevices.enumerateDevices = async () => (await new Promise((ok) => setTimeout(ok, 500)), suche());
+    });
     await p.api('PUT', '/api/ton', { geraet: { id: 'alt', name: geraet.name } });
+    await p.api('PUT', '/api/ton', { ndi: true });
+    await p.api('PUT', '/api/ton', { ndi: false });
     await bis(async () => !(await film()).stumm);
     assert.equal((await p.api<Antwort>('GET', '/api/ton')).fehler, '');
 
     await p.api('PUT', '/api/ton', { geraet: null });
     await bis(() => !seite('?fenster=ton'));
     assert.deepEqual((JSON.parse(await fs.readFile(path.join(t.pfad, 'einstellungen.json'), 'utf8')) as { ton: unknown }).ton, { obs: true, geraet: null, ndi: false, sdi: false });
-    await p.api('POST', '/api/sendung/aus', {});
   } finally {
+    // Mit einer MAZ auf Sendung käme beim Beenden die Rückfrage, und der Test hinge, statt seinen Fehler zu zeigen.
+    await p.api('POST', '/api/sendung/aus', {});
     await p.app.close();
     await t.weg();
   }

@@ -3,12 +3,13 @@
 
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { AUFLOESUNGEN, MAX_SEITE, MIN_SEITE, STANDARD_AUFLOESUNG, type Adresse, type Aufloesung, type AusgabenStand, type Info, type Produktion, type ProduktionKurz, type TonStand, type ZugriffEinstellung } from '../kern/typen.ts';
+import { AUFLOESUNGEN, MAX_SEITE, MIN_SEITE, STANDARD_AUFLOESUNG, type Adresse, type Aufloesung, type AusgabenStand, type Info, type Produktion, type ProduktionKurz, type TonStand, type UpdateStand, type ZugriffEinstellung } from '../kern/typen.ts';
 import { Bildschirme, Ndi, Sdi } from './ausgabewege.tsx';
 import { Dialog } from './dialoge.tsx';
 import type { Frage } from './dienste.ts';
 import { aufloesungText, tonText } from './helfer.ts';
 import { Ton } from './maz.tsx';
+import { updateStand, UpdatesSeite } from './updates.tsx';
 import { aendern, holen } from './verbindung.ts';
 import { MODI, QrCode, ZugriffWahl } from './zugang.tsx';
 
@@ -21,9 +22,10 @@ const SEITEN = {
   ton: 'Ton',
   geraete: 'Andere Geräte',
   companion: 'Stream Deck',
+  updates: 'Updates',
 };
 export type Seite = keyof typeof SEITEN;
-const GRUPPEN: { titel?: string; seiten: Seite[] }[] = [{ seiten: ['produktion'] }, { titel: 'Ausgabe', seiten: ['obs', 'bildschirme', 'sdi', 'ndi', 'ton'] }, { titel: 'Bedienung', seiten: ['geraete', 'companion'] }];
+const GRUPPEN: { titel?: string; seiten: Seite[] }[] = [{ seiten: ['produktion'] }, { titel: 'Ausgabe', seiten: ['obs', 'bildschirme', 'sdi', 'ndi', 'ton'] }, { titel: 'Bedienung', seiten: ['geraete', 'companion'] }, { titel: 'Programm', seiten: ['updates'] }];
 
 function ProduktionFormular({ start, knopf, onFertig, onAbbruch }: { start: { name: string; aufloesung: Aufloesung }; knopf: string; onFertig: (name: string, aufloesung: Aufloesung) => Promise<unknown>; onAbbruch?: () => void }) {
   const [name, setName] = useState(start.name);
@@ -166,6 +168,8 @@ export function ProduktionDialog({
   info,
   ausgaben,
   ton,
+  updates,
+  aufSendung,
   fragen,
   onWahl,
   onAnlegen,
@@ -183,6 +187,9 @@ export function ProduktionDialog({
   info: Info | null;
   ausgaben: AusgabenStand | null;
   ton: TonStand;
+  /** null auf anderen Geräten und im reinen Server. */
+  updates: UpdateStand | null;
+  aufSendung: boolean;
   fragen: (f: Frage) => Promise<boolean>;
   onWahl: (id: string) => Promise<void>;
   onAnlegen: (name: string, aufloesung: Aufloesung) => Promise<unknown>;
@@ -227,6 +234,7 @@ export function ProduktionDialog({
     ton: ton.fehler ? { text: 'Gerät fehlt', an: true } : { text: tonText(ton) || 'Aus', an: !!tonText(ton) },
     geraete: netz.length ? { text: zugriff ? `Zugriff: ${MODI.find((m) => m.modus === zugriff.modus)!.name}` : 'Handy, Tablet, zweiter PC' } : null,
     companion: info?.companionModul ? { text: 'Modul für Companion' } : null,
+    updates: updates && updateStand(updates),
   };
   const offen: Seite = stand[seite] ? seite : 'produktion';
   const andere = produktionen.filter((p) => p.id !== produktion.id);
@@ -341,6 +349,7 @@ export function ProduktionDialog({
         <p class="leise">Neue Grafiken und Funktionen erscheinen dort danach von selbst.</p>
       </>
     ),
+    updates: () => <UpdatesSeite updates={updates!} aufSendung={aufSendung} tu={tu} fragen={fragen} />,
   };
 
   return (

@@ -337,6 +337,9 @@ dialog.themen[open] { display: grid; grid-template-columns: 250px minmax(0, 1fr)
 .thema > .innen { flex: 1; min-height: 0; overflow-y: auto; padding: 0 28px 28px; scrollbar-width: thin; scrollbar-color: #4a4d52 transparent; }
 .thema .innen > * { flex: none; }
 .thema p { max-width: 74ch; }
+.neuerungen { white-space: pre-line; }
+label.knopf { cursor: pointer; }
+label.knopf[aria-disabled='true'] { opacity: 0.45; cursor: default; }
 .themen p + form, .themen p + .knopf { margin-top: 0; }
 .thema section { margin-top: 20px; }
 .thema section > header { margin-bottom: 8px; }

@@ -2,6 +2,7 @@
 import { build } from 'esbuild';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { lizenzen } from './lizenzen.mjs';
 
 const wurzel = path.resolve(import.meta.dirname, '..');
 const dist = path.join(wurzel, 'dist');
@@ -11,11 +12,11 @@ const paket = JSON.parse(await fs.readFile(path.join(wurzel, 'package.json'), 'u
 await fs.rm(dist, { recursive: true, force: true });
 await fs.mkdir(oberflaeche, { recursive: true });
 
-const gemeinsam = { bundle: true, logLevel: 'warning', legalComments: 'none', define: { __VERSION__: JSON.stringify(paket.version) } };
+const gemeinsam = { bundle: true, logLevel: 'warning', legalComments: 'none', metafile: true, define: { __VERSION__: JSON.stringify(paket.version) } };
 const node = { ...gemeinsam, platform: 'node', target: 'node22', format: 'cjs', sourcemap: 'linked', external: ['electron', 'koffi', 'bufferutil', 'utf-8-validate'] };
 const browser = { ...gemeinsam, platform: 'browser', target: ['chrome103'], format: 'iife', minify: true, sourcemap: 'linked' };
 
-await Promise.all([
+const teile = await Promise.all([
   build({ ...node, entryPoints: [path.join(wurzel, 'src/main/main.ts')], outfile: path.join(dist, 'main.cjs') }),
   build({ ...node, entryPoints: [path.join(wurzel, 'src/main/ndi/worker.ts')], outfile: path.join(dist, 'ndi-worker.cjs') }),
   build({ ...node, entryPoints: [path.join(wurzel, 'src/main/sdi/worker.ts')], outfile: path.join(dist, 'sdi-worker.cjs') }),
@@ -35,6 +36,7 @@ for (const [von, nach] of [
 ]) {
   await fs.copyFile(path.join(wurzel, von), path.join(oberflaeche, nach));
 }
+await fs.writeFile(path.join(oberflaeche, 'lizenzen.txt'), await lizenzen(wurzel, teile.flatMap((t) => Object.keys(t.metafile.inputs)), ['koffi']));
 await fs.cp(path.join(wurzel, 'src/ui/schrift'), path.join(oberflaeche, 'schrift'), { recursive: true });
 
 // Beigaben für neue Vorlagen: Beschreibung des Formats, Schriften und die Seite für Videos.

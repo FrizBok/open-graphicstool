@@ -6,7 +6,7 @@ Der Plan steht in [docs/plan.md](docs/plan.md). Gebaut wird in fünf Stufen. **S
 
 ## Installieren
 
-Die Programmdateien entstehen automatisch auf GitHub unter **Actions → „Tests und Programmdateien“ → ein Lauf → Artifacts**.
+Die Programmdateien liegen auf GitHub unter [Releases](https://github.com/FrizBok/open-graphicstool/releases/latest). Das ist nur beim ersten Mal nötig, danach holt sich das Programm neue Versionen selbst, siehe [Updates](#updates).
 
 | System | Datei | Hinweis beim ersten Start |
 |---|---|---|
@@ -14,6 +14,16 @@ Die Programmdateien entstehen automatisch auf GitHub unter **Actions → „Test
 | macOS | `Offline-Grafiktool-…-macOS-arm64.dmg` (Apple-Chip M1 und neuer) oder `…-macOS-x64.dmg` (Intel) | Das Programm ist nicht bei Apple signiert. Nach dem ersten Doppelklick meldet macOS, dass es nicht geöffnet werden kann. Dann **Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen** wählen. Meldet macOS „beschädigt“, im Terminal einmal `xattr -dr com.apple.quarantine "/Applications/Offline-Grafiktool.app"` ausführen. |
 
 Die macOS-Version wird automatisch gebaut und getestet, ist aber noch nicht an einem echten Mac ausprobiert.
+
+## Updates
+
+Das Programm sucht beim Start und alle sechs Stunden bei GitHub nach einer neuen Version, eine Anmeldung ist nicht nötig. Abschalten lässt sich das unter **Updates**: oben links auf den Namen der Produktion klicken. Gibt es etwas Neues, steht oben rechts „Version … ist da“. Geladen und installiert wird nur auf Klick, und nie, während etwas auf Sendung ist. Beim Installieren startet das Programm neu. So lange fehlen die Grafiken in allen Ausgaben, OBS und vMix verbinden sich danach von selbst wieder. Produktionen und Einstellungen bleiben, wie sie sind.
+
+**Ohne Internet** läuft alles wie bisher. Für einen PC, der nie Internet hat, die passende Datei auf einem anderen PC unter [Releases](https://github.com/FrizBok/open-graphicstool/releases) laden, mit dem USB-Stick mitnehmen und unter **Updates → Update-Datei wählen** öffnen. So lässt sich auch eine ältere Version wieder einspielen.
+
+- **Windows ohne Installation:** Die neue Datei erscheint neben der alten und startet. Die alte kannst du danach löschen.
+- **macOS:** Liegt das Programm nicht im Ordner „Programme“, öffnet das Update die neue Version nur, und du ziehst sie selbst dorthin. Nach einem Update fragt macOS eventuell noch einmal nach dem Zugriff auf „Dokumente“.
+- **Windows 11 mit „Smart App Control“** kann nicht signierte Programme ganz sperren. Das betrifft dann jede Version, nicht nur Updates.
 
 ## Erster Start
 
@@ -43,7 +53,7 @@ Das Programmfenster ist die Bedienoberfläche mit zwei Bereichen, oben in der Mi
 
 Die Tasten wirken, solange das Fenster des Grafiktools vorn ist und du gerade nicht in ein Textfeld schreibst.
 
-Rot heißt immer „auf Sendung“. Ein Klick auf den Namen der Produktion oben links öffnet **Produktion und Ausgabe**. Links stehen die Themen mit ihrem Stand (Produktion, OBS und vMix, Bildschirme, SDI, NDI, Ton, andere Geräte, Stream Deck), rechts die Einstellungen dazu.
+Rot heißt immer „auf Sendung“. Ein Klick auf den Namen der Produktion oben links öffnet **Produktion und Ausgabe**. Links stehen die Themen mit ihrem Stand (Produktion, OBS und vMix, Bildschirme, SDI, NDI, Ton, andere Geräte, Stream Deck, Updates), rechts die Einstellungen dazu.
 
 Schließt du das Programm, während Grafiken auf Sendung sind, fragt es nach.
 

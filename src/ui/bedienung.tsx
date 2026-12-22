@@ -2,7 +2,7 @@
 
 import { render } from 'preact';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { AusgabenStand, Eintrag, Info, Liste, ProduktionKurz, ServerNachricht, ZustandNachricht } from '../kern/typen.ts';
+import type { AusgabenStand, Eintrag, Info, Liste, ProduktionKurz, ServerNachricht, UpdateStand, ZustandNachricht } from '../kern/typen.ts';
 import { NeueGrafik, Rueckfrage } from './dialoge.tsx';
 import { DiensteKontext, useJetzt, type Dienste, type Frage } from './dienste.ts';
 import { MAZ_ID, MAZ_VORLAGE } from '../kern/maz.ts';
@@ -46,6 +46,7 @@ function Uhr({ versatz }: { versatz: number }) {
 function App({ pruefeZugang }: { pruefeZugang: () => Promise<void> }) {
   const [info, setInfo] = useState<Info | null>(null);
   const [ausgaben, setAusgaben] = useState<AusgabenStand | null>(null);
+  const [updates, setUpdates] = useState<UpdateStand | null>(null);
   const [zustand, setZustand] = useState<ZustandNachricht | null>(null);
   const [verbunden, setVerbunden] = useState(false);
   const [produktionen, setProduktionen] = useState<ProduktionKurz[]>([]);
@@ -119,6 +120,7 @@ function App({ pruefeZugang }: { pruefeZugang: () => Promise<void> }) {
           });
         } else if (n.art === 'pegel') meldePegel(n.werte);
         else if (n.art === 'ausgaben') setAusgaben(n);
+        else if (n.art === 'updates') setUpdates(n);
         else if (n.art === 'vorlagenfehler') melde(`Vorlage „${n.vorlage}“ (Ebene ${n.ebene}): ${n.text}`);
       }, setVerbunden),
     [melde],
@@ -381,6 +383,11 @@ function App({ pruefeZugang }: { pruefeZugang: () => Promise<void> }) {
               NDI läuft nicht
             </button>
           )}
+          {!getrennt && updates?.neu && anzahl === 0 && (
+            <button class="warnung" onClick={() => oeffne('updates')}>
+              Version {updates.neu.version} ist da
+            </button>
+          )}
           {getrennt ? <span>Keine Verbindung</span> : zustand ? <span class={anzahl ? 'sendet' : 'leise'}>{anzahl ? `${anzahl} auf Sendung` : 'Nichts auf Sendung'}</span> : <span class="leise">Verbinde …</span>}
           {zustand && <Uhr versatz={versatz} />}
         </div>
@@ -543,6 +550,8 @@ function App({ pruefeZugang }: { pruefeZugang: () => Promise<void> }) {
           info={info}
           ausgaben={ausgaben}
           ton={zustand.ton}
+          updates={updates}
+          aufSendung={anzahl > 0}
           fragen={fragen}
           onWahl={async (id) => {
             if (d ? await d.waehleProduktion(id) : await tu(() => senden('/api/sendung/produktion', { id }))) setDialog(null);
