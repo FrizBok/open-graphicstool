@@ -46,6 +46,7 @@ const jederzeit = (vorlage: string, name: string, daten?: Record<string, Feldwer
 const person = jederzeit('bauchbinde', 'Bauchbinde');
 const zwei = jederzeit('zwei-personen', 'Zwei Personen');
 const sponsoren = jederzeit('sponsoren', 'Sponsoren');
+const werbepause = jederzeit('werbepause', 'Pause mit Werbung');
 
 /** Alle Sportarten haben dieselben Grafiken um den Spielstand herum. */
 function sport(id: string, name: string, text: string, stand: Teil, zwischenstand: string, dazu: { teile?: Teil[]; grafiken?: Vorbereitet[] } = {}): Art {
@@ -54,8 +55,8 @@ function sport(id: string, name: string, text: string, stand: Teil, zwischenstan
     name,
     text,
     gruppe: 'Sport',
-    teile: [{ ...stand, als: 'spielstand' }, { von: 'zwischenstand', datei: zwischenstand }, ...(dazu.teile ?? []), BINDE, COUNTDOWN, SPONSOREN],
-    grafiken: [start(), pause(), jederzeit('spielstand', 'Spielstand'), jederzeit('zwischenstand', 'Zwischenstand'), ...(dazu.grafiken ?? []), person, sponsoren],
+    teile: [{ ...stand, als: 'spielstand' }, { von: 'zwischenstand', datei: zwischenstand }, { von: 'werbepause', datei: zwischenstand }, ...(dazu.teile ?? []), BINDE, COUNTDOWN, SPONSOREN],
+    grafiken: [start(), pause(), jederzeit('spielstand', 'Spielstand'), jederzeit('zwischenstand', 'Zwischenstand'), werbepause, ...(dazu.grafiken ?? []), person, sponsoren],
   };
 }
 
@@ -108,15 +109,15 @@ export const ARTEN: Art[] = [
     name: 'Darts',
     text: '501 oder 301, Rest, Legs und Sätze, wer gerade wirft',
     gruppe: 'Sport',
-    teile: [{ von: 'darts', als: 'spielstand' }, BINDE, COUNTDOWN, SPONSOREN],
-    grafiken: [start(), pause(), jederzeit('spielstand', 'Spielstand'), person, sponsoren],
+    teile: [{ von: 'darts', als: 'spielstand' }, { von: 'werbepause', datei: 'namen' }, BINDE, COUNTDOWN, SPONSOREN],
+    grafiken: [start(), pause(), jederzeit('spielstand', 'Spielstand'), werbepause, person, sponsoren],
   },
   {
     id: 'esport',
     name: 'E-Sport',
     text: 'Teams, Spielstand, Best of 3 oder 5, Übersicht der Maps',
-    teile: [{ von: 'esport', als: 'spielstand' }, { von: 'esport-maps', als: 'maps' }, BINDE, COUNTDOWN, SPONSOREN],
-    grafiken: [start(), pause(), jederzeit('spielstand', 'Spielstand'), jederzeit('maps', 'Maps'), person, sponsoren],
+    teile: [{ von: 'esport', als: 'spielstand' }, { von: 'esport-maps', als: 'maps' }, { von: 'werbepause', datei: 'maps' }, BINDE, COUNTDOWN, SPONSOREN],
+    grafiken: [start(), pause(), jederzeit('spielstand', 'Spielstand'), jederzeit('maps', 'Maps'), werbepause, person, sponsoren],
   },
   { id: 'leer', name: 'Leer', text: 'Ohne Grafiken, du importierst oder übernimmst eigene', teile: [], grafiken: [] },
 ];

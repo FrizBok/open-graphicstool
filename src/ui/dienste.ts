@@ -29,8 +29,8 @@ export interface Dienste {
   aendereListe: (id: string, fn: (l: Pick<Liste, 'name' | 'eintraege'>) => Pick<Liste, 'name' | 'eintraege'>) => Promise<boolean>;
   /** Lädt Bilder in den Medienordner. Zurück kommen Name und Pfad der Bilder, bei denen es geklappt hat. */
   bilderHochladen: (dateien: File[], ordner: string) => Promise<{ name: string; pfad: string }[]>;
-  /** Lädt Logos hoch und hängt sie an die Liste an. */
-  logosHochladen: (dateien: File[], liste: string) => Promise<number>;
+  /** Lädt Logos hoch und hängt sie an die Liste an, in einer Werbeliste auch Videos. `onStand` meldet den Fortschritt von 0 bis 1. */
+  logosHochladen: (dateien: File[], liste: string, onStand?: (anteil: number) => void) => Promise<number>;
   /** Kopiert ein Video in die Produktion und meldet den Fortschritt von 0 bis 1. Zurück kommt sein Pfad. */
   videoHochladen: (datei: File, onStand: (anteil: number) => void, abbruch?: AbortSignal) => Promise<string>;
   /** Legt eine MAZ mit diesem Video an. Zurück kommt ihre Kennung. */

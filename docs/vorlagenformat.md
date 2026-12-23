@@ -65,7 +65,7 @@ Die drei Beispielvorlagen in [`vorlagen-beispiele/`](../vorlagen-beispiele) halt
 | `uhr` | Objekt mit dem Stand des Countdowns, siehe unten | `beispiel`: `"09:00"` (bis zu dieser Uhrzeit) oder `900` (Dauer in Sekunden) |
 | `spieluhr` | Objekt mit dem Stand der Spieluhr, siehe unten | `richtung`, `abschnitte`, `nachspielzeit`, `strafen`, `auszeit`, `teams`, `dabeiNull`. `beispiel`: Länge eines Abschnitts in Sekunden |
 | `darts` | Objekt mit Rest, Legs und Sätzen, siehe unten | `spieler`: die `id`s der beiden Namensfelder. `beispiel`: `501` |
-| `liste` | Array mit den aktiven Einträgen einer Liste der Produktion, siehe unten | `beispiel`: Kennung der Liste, zum Beispiel `"sponsoren"` |
+| `liste` | Array mit den aktiven Einträgen einer Liste der Produktion, siehe unten | `beispiel`: Kennung der Liste, zum Beispiel `"sponsoren"`. `videos: true` spielt Videos und Bilder nacheinander ab |
 
 ### Schnellknöpfe für Zahlen (`knoepfe`)
 
@@ -161,6 +161,13 @@ Listen liegen in `listen/<kennung>.json` der Produktion und gelten für alle Vor
 ```
 
 `bild` ist ein Pfad im Ordner `medien/`. In `update()` kommen nur die aktiven Einträge an, in der Reihenfolge der Liste und mit fertiger Bildadresse: `[{ "id": "a1", "name": "Firma", "text": "Hauptsponsor", "bild": "/p/…/firma.png" }]`. Ändert jemand die Liste, während die Grafik zu sehen ist, kommt ein neues `update()`. Die Vorlage muss mit einer leeren Liste und mit Einträgen ohne Bild zurechtkommen.
+
+**Videos und Bilder nacheinander (`"videos": true`):** In so eine Liste lassen sich auch Videos laden, zum Beispiel Werbung für die Pause. Welcher Eintrag läuft, entscheidet das Programm, damit alle Ausgaben gleich sind. Höchstens ein Feld je Vorlage.
+
+- Jeder Eintrag hat zusätzlich `video`, eine fertige Adresse oder leer. Einträge, deren Datei fehlt oder nicht abspielbar ist, kommen nicht an.
+- `daten.spot` sagt, was läuft: `{ "id": "a1", "start": 1790000000000, "dauer": 20000 }`. `start` ist der Beginn in Millisekunden seit 1970 und kann kurz in der Zukunft liegen, die Stelle im Video ist `Date.now() - start`. Beim nächsten Eintrag kommt ein neues `update()`. `null` heißt Vorschaubild oder leere Liste, dann ein Standbild des ersten Eintrags zeigen.
+- Ein Bild steht so viele Sekunden, wie im Feld `sekunden` (Typ `zahl`) steht, sonst 8. Mit einem Feld `lautstaerke` (Typ `zahl`, 0 bis 100) gibt es in „Live“ einen Regler, die Vorlage setzt damit `video.volume`. Ob der Ton überhaupt zu hören ist, regelt das Programm.
+- Der Knopf „Nächste Werbung“ ruft nicht `next()` auf, sondern schaltet `daten.spot` weiter.
 
 ## index.html
 

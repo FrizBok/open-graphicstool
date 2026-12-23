@@ -8,6 +8,7 @@ import { useDienste, useJetzt } from './dienste.ts';
 import { formular, kurzesLabel } from './formular.ts';
 import { uhrzeitIn } from './helfer.ts';
 import { VideoFeld } from './maz.tsx';
+import { WerbeFeld } from './werbung.tsx';
 
 export const BILD_ARTEN = '.png,.jpg,.jpeg,.svg,.webp,.gif,.avif';
 
@@ -107,7 +108,7 @@ function BildFeld({ id, wert, onChange }: { id: string; wert: string; onChange: 
   );
 }
 
-function Eingabe({ feld, wert, kennung, onChange, onUhr }: { feld: Feld; wert: Feldwert | undefined; kennung: string; onChange: (w: Feldwert) => void; onUhr: (w: UhrEinstellung) => void }) {
+function Eingabe({ feld, wert, daten, kennung, onChange, onUhr }: { feld: Feld; wert: Feldwert | undefined; daten: Felddaten; kennung: string; onChange: (w: Feldwert) => void; onUhr: (w: UhrEinstellung) => void }) {
   const { produktion } = useDienste();
   const id = `${kennung}-${feld.id}`;
   const text = typeof wert === 'object' || wert === undefined ? '' : String(wert);
@@ -133,6 +134,7 @@ function Eingabe({ feld, wert, kennung, onChange, onUhr }: { feld: Feld; wert: F
     case 'video':
       return <VideoFeld id={id} wert={text} onChange={onChange} />;
     case 'liste':
+      if (feld.videos) return <WerbeFeld id={id} wert={text} sekunden={daten.sekunden} onChange={onChange} />;
       return (
         <select id={id} value={text} onChange={(e) => onChange(e.currentTarget.value)}>
           <option value="">Keine</option>
@@ -178,7 +180,7 @@ export function Felder({ vorlage, daten, kennung, onFeld, onUhr }: { vorlage: Vo
   const zeile = (f: Feld) => (
     <div class={`feld ${f.typ === 'farbe' ? 'farbe' : ''}`} key={f.id}>
       <label for={`${kennung}-${f.id}`}>{f.typ === 'uhr' ? kurzesLabel(f.label) : f.label}</label>
-      <Eingabe feld={f} wert={daten[f.id]} kennung={kennung} onChange={(w) => onFeld(f.id, w)} onUhr={(w) => onUhr(f.id, w)} />
+      <Eingabe feld={f} wert={daten[f.id]} daten={daten} kennung={kennung} onChange={(w) => onFeld(f.id, w)} onUhr={(w) => onUhr(f.id, w)} />
       {uhrHinweis(f) && (daten[f.id] as Uhrwert | undefined)?.modus !== 'dauer' && <p class="leise klein">{uhrHinweis(f)}</p>}
     </div>
   );

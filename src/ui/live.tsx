@@ -5,6 +5,7 @@ import type { EbeneAusgabe, Eintrag, Feld, Felddaten, Uhrwert } from '../kern/ty
 import { useDienste, useJetzt } from './dienste.ts';
 import { eintragPfad, useEntwurf } from './entwurf.ts';
 import { istSpielwert } from '../kern/spieluhr.ts';
+import { spotFeld } from '../kern/spots.ts';
 import { Felder, type UhrEinstellung } from './felder.tsx';
 import { DartsKnoepfe } from './darts.tsx';
 import { SpieluhrKnoepfe, type Ziel } from './spieluhr.tsx';
@@ -12,6 +13,7 @@ import { bedingungGilt, dauerText, formularwerte, gruppiert, istUhrfeld, passtZu
 import { MazBedienung, MazRest } from './maz.tsx';
 import { aendern, senden } from './verbindung.ts';
 import { Vorschau, hatSchritte } from './vorschau.tsx';
+import { WerbeBedienung } from './werbung.tsx';
 
 export type Sicht = 'uebersicht' | 'ablauf';
 
@@ -264,7 +266,7 @@ function Laufend({ ebene, oeffnen, onGeoeffnet }: { ebene: EbeneAusgabe; oeffnen
   const darts = vorlage?.felder.filter((f) => f.typ === 'darts') ?? [];
   const spieluhren = vorlage?.felder.filter((f) => f.typ === 'spieluhr') ?? [];
   const zahlen = vorlage?.felder.filter((f) => f.knoepfe && bedingungGilt(f.wenn, ebene.daten)) ?? [];
-  const liste = vorlage?.felder.filter((f) => f.typ === 'liste').map((f) => String(ebene.daten[f.id] ?? '')).find((id) => produktion.listen.some((l) => l.id === id));
+  const liste = vorlage?.felder.filter((f) => f.typ === 'liste' && !f.videos).map((f) => String(ebene.daten[f.id] ?? '')).find((id) => produktion.listen.some((l) => l.id === id));
 
   const oeffne = () => {
     neueUhren.current = {};
@@ -328,6 +330,7 @@ function Laufend({ ebene, oeffnen, onGeoeffnet }: { ebene: EbeneAusgabe; oeffnen
       ) : (
         <>
           {ebene.maz && <MazBedienung ebene={ebene} eintrag={eintrag} />}
+          {spotFeld(vorlage) && <WerbeBedienung ebene={ebene} />}
           {uhren.map((f) => (
             <UhrKnoepfe key={f.id} feld={f} daten={ebene.daten} ziel={{ ebene: ebene.ebene }} mitName={uhren.length > 1} />
           ))}

@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Pause mit Werbung</title>
+<link rel="stylesheet" href="schrift/schrift.css">
+<style>
+/*BASIS*/
+
+  #titel { position: absolute; left: 96px; top: 54px; width: 1312px; font-weight: 700; line-height: 1.2; letter-spacing: -.03em; }
+  .film { position: absolute; left: 96px; top: 160px; width: 1312px; height: 738px; background: #000; overflow: hidden; }
+  .platz { position: absolute; inset: 0; opacity: 0; transition: opacity .4s linear; }
+  .platz.da { opacity: 1; }
+  .platz.bild { background: #fff; }
+  .platz video, .platz img, .platz canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: contain; display: none; }
+  .platz.bild img, .platz.video video, .platz.still canvas { display: block; }
+  .platz.still video { display: none; }
+  #kennzeichnung { position: absolute; z-index: 2; left: 20px; top: 20px; padding: 6px 14px; font-weight: 600; font-size: 28px; line-height: 1.2; background: rgba(12, 11, 10, .86); }
+
+  .seite { position: absolute; left: 1448px; top: 160px; width: 376px; height: 738px; display: flex; flex-direction: column; justify-content: space-between; }
+  .zeile { display: flex; align-items: center; height: 124px; border-bottom: 1px solid rgba(242, 239, 233, .16); }
+  .streifen { flex: none; width: 10px; height: 60px; border-radius: 5px; margin-right: 20px; }
+  .zeile .name { flex: 1; min-width: 0; font-weight: 700; line-height: 1.2; letter-spacing: -.02em; }
+  .zahl { flex: none; margin-left: 16px; font-weight: 600; font-size: 84px; line-height: 1; letter-spacing: -.05em; }
+  .zahl span { display: inline-block; }
+  #hinweis { font-size: 32px; line-height: 1.3; color: #d6d1c8; margin-bottom: 10px; }
+  #uhr { font-weight: 600; font-size: 116px; line-height: 1; letter-spacing: -.06em; margin-left: -4px; }
+  #uhr.text { font: 700 48px/1.2 Archivo, sans-serif; letter-spacing: -.02em; margin-left: 0; }
+
+  /* Ganzes Bild: nur die Werbung. */
+  .voll #titel, .voll .seite { display: none; }
+  .voll .film { left: 0; top: 0; width: 1920px; height: 1080px; }
+  .voll #kennzeichnung { left: 96px; top: 54px; }
+
+  /* Ohne Werbung ein normales Pausenbild. */
+  .ohne .film { display: none; }
+  .ohne #titel { left: 260px; width: 1400px; top: 110px; text-align: center; }
+  .ohne .seite { left: 510px; width: 900px; top: 330px; height: 600px; }
+  .ohne .zahl { font-size: 110px; }
+  .ohne .zeit { text-align: center; }
+  .ohne #uhr { font-size: 180px; }
+  .ohne #uhr.text { font-size: 72px; }
+</style>
+</head>
+<body>
+<div id="wurzel">
+  <div class="tafel"></div>
+  <div class="teil kurz" id="titel" style="--n: 2"></div>
+  <div class="teil film" style="--n: 1">
+    <div class="platz"><video playsinline></video><img alt=""><canvas></canvas></div>
+    <div class="platz"><video playsinline></video><img alt=""><canvas></canvas></div>
+    <div class="kurz" id="kennzeichnung"></div>
+  </div>
+  <div class="seite">
+    <div class="teil" id="spiel" style="--n: 4">
+      <div class="zeile"><div class="streifen" id="farbe1"></div><div class="name kurz" id="heim"></div><div class="zahl mono"><span id="heimPunkte"></span></div></div>
+      <div class="zeile"><div class="streifen" id="farbe2"></div><div class="name kurz" id="gast"></div><div class="zahl mono"><span id="gastPunkte"></span></div></div>
+    </div>
+    <div class="teil zeit" style="--n: 5">
+      <div class="kurz" id="hinweis"></div>
+      <div class="mono" id="uhr"></div>
+    </div>
+  </div>
+</div>
+<script>
+//BASIS
+// ----- Werbung -----
+// Das Programm sagt in daten.spot, welcher Eintrag seit wann läuft. Zwei Plätze wechseln sich ab: Einer läuft, im anderen
+// lädt schon der nächste Eintrag. Steht daten.spot auf null, ist das hier ein Vorschaubild.
+const plaetze = [...document.querySelectorAll('.platz')].map((el) => ({ el, video: el.querySelector('video'), bild: el.querySelector('img'), canvas: el.querySelector('canvas'), schluessel: '', fuer: '', gesprungen: -Infinity, sprungdauer: 0 }));
+let aktiv = plaetze[0];
+let ende = 0;
+const liste = () => (Array.isArray(daten.werbung) ? daten.werbung : []);
+const schluesselVon = (e) => (e ? e.video || e.bild : '');
+
+function leere(platz) {
+  platz.video.pause();
+  if (platz.video.hasAttribute('src')) {
+    platz.video.removeAttribute('src');
+    platz.video.load();
+  }
+}
+function lade(platz, e) {
+  platz.fuer = e.id;
+  if (platz.schluessel === schluesselVon(e)) return;
+  platz.schluessel = schluesselVon(e);
+  platz.el.className = 'platz ' + (e.video ? 'video' : 'bild');
+  leere(platz);
+  if (e.video) {
+    platz.video.preload = daten.spot ? 'auto' : 'metadata';
+    platz.video.src = e.video;
+  } else platz.bild.src = e.bild;
+}
+const bereit = (platz) => (platz.el.classList.contains('video') ? platz.video.readyState >= 2 || platz.el.classList.contains('still') : platz.bild.complete);
+
+function spiele(video) {
+  video.play().catch((f) => {
+    // Ein normaler Browser erlaubt Ton erst nach einem Klick. OBS, vMix und das Programm erlauben ihn immer.
+    if (f.name !== 'NotAllowedError') return;
+    video.muted = true;
+    video.play().catch(() => {});
+  });
+}
+/** Hält das Video an der Stelle, die das Programm vorgibt. So laufen alle Ausgaben gleich, auch nach dem Neuladen. */
+function regle(platz, spot) {
+  const video = platz.video;
+  if (!platz.el.classList.contains('video') || video.readyState < 1 || video.seeking) return;
+  const stelle = (Date.now() - spot.start) / 1000;
+  if (stelle < 0) {
+    if (!video.paused) video.pause();
+    if (video.currentTime > 0) video.currentTime = 0;
+    return;
+  }
+  if (stelle > spot.dauer / 1000 - .1) return;
+  const ab = stelle - video.currentTime;
+  // Bei schweren Videos dauert ein Sprung Sekunden, in denen kein Ton kommt. Dann nur springen, wenn es sich lohnt.
+  if (Math.abs(ab) > Math.max(.4, platz.sprungdauer * 2) && performance.now() - platz.gesprungen > Math.max(3000, platz.sprungdauer * 11000)) {
+    platz.gesprungen = performance.now();
+    video.playbackRate = 1;
+    video.currentTime = stelle + .05;
+  } else {
+    const tempo = Math.abs(ab) < (video.playbackRate === 1 ? .045 : .01) ? 1 : 1 + Math.max(-.04, Math.min(.04, ab * .8));
+    if (Math.abs(video.playbackRate - tempo) > .001) video.playbackRate = tempo;
+  }
+  if (video.paused) spiele(video);
+}
+/** Vorschaubild: ein Standbild, danach das Video schließen. Ein Browser hält nur wenige Dateien gleichzeitig offen. */
+function standbild(platz) {
+  const video = platz.video;
+  if (!platz.el.classList.contains('video') || platz.el.classList.contains('still') || video.readyState < 1) return;
+  video.muted = true;
+  const ziel = Math.min(2, video.duration * .2 || 0);
+  if (Math.abs(video.currentTime - ziel) > .05) video.currentTime = ziel;
+  else if (video.readyState >= 2 && !video.seeking) {
+    platz.canvas.width = Math.min(960, video.videoWidth);
+    platz.canvas.height = Math.round(platz.canvas.width * video.videoHeight / video.videoWidth);
+    platz.canvas.getContext('2d').drawImage(video, 0, 0, platz.canvas.width, platz.canvas.height);
+    platz.el.classList.add('still');
+    leere(platz);
+  }
+}
+function werbung() {
+  if (ende) {
+    // Nach stop() klingt der Ton mit dem Bild aus.
+    const rest = Math.max(0, 1 - (performance.now() - ende) / 500);
+    for (const p of plaetze) {
+      p.video.volume = Math.min(p.video.volume, rest);
+      if (!rest) p.video.pause();
+    }
+    return;
+  }
+  const alle = liste();
+  const spot = daten.spot;
+  const nr = spot ? alle.findIndex((e) => e.id === spot.id) : 0;
+  const jetzt = alle[nr];
+  if (!jetzt) return plaetze.forEach((p) => p.schluessel && (leere(p), p.el.className = 'platz', p.schluessel = p.fuer = ''));
+  let anderer = plaetze.find((p) => p !== aktiv);
+  if (aktiv.fuer !== jetzt.id && aktiv.schluessel) {
+    lade(anderer, jetzt);
+    [aktiv, anderer] = [anderer, aktiv];
+    aktiv.gesprungen = -Infinity;
+    aktiv.sprungdauer = 0;
+    anderer.video.pause();
+  } else lade(aktiv, jetzt);
+  aktiv.video.volume = Math.min(1, Math.max(0, Number(daten.lautstaerke === undefined ? 100 : daten.lautstaerke) / 100));
+  if (!spot) standbild(aktiv);
+  else if (soll) regle(aktiv, spot);
+  if (!bereit(aktiv)) return;
+  aktiv.el.classList.add('da');
+  aktiv.el.style.zIndex = 1;
+  anderer.el.style.zIndex = 0;
+  if (!anderer.el.classList.contains('da')) {
+    const danach = alle[(nr + 1) % alle.length];
+    if (spot && danach.id !== jetzt.id) lade(anderer, danach);
+  } else if (getComputedStyle(aktiv.el).opacity === '1') anderer.el.classList.remove('da');
+}
+for (const p of plaetze) for (const art of ['loadedmetadata', 'loadeddata', 'seeked', 'canplay']) p.video.addEventListener(art, werbung);
+for (const p of plaetze) p.video.addEventListener('seeked', () => (p.sprungdauer = p.gesprungen > 0 ? (performance.now() - p.gesprungen) / 1000 : 0));
+setInterval(werbung, 50);
+
+// ----- Texte, Spielstand, Countdown -----
+function zeichneUhr() {
+  const z = daten.zeit;
+  const rest = !z || (!z.laeuft && !z.rest) ? null : Math.max(0, Math.ceil(z.laeuft ? (z.ziel - Date.now()) / 1000 : z.rest));
+  const stunden = rest === null ? 0 : Math.floor(rest / 3600);
+  const text = rest === null ? '' : rest === 0 ? String(daten.nachher || '') : stunden ? stunden + ':' + minuten(rest % 3600).padStart(5, '0') : minuten(rest);
+  $('uhr').classList.toggle('text', rest === 0);
+  setze('uhr', text);
+  setze('hinweis', rest ? daten.hinweis : '');
+}
+setInterval(zeichneUhr, 200);
+function zeichne() {
+  wurzel.classList.toggle('ohne', !liste().length);
+  wurzel.classList.toggle('voll', daten.groesse === 'voll' && liste().length > 0);
+  setze('titel', daten.titel, 76, 44);
+  setze('kennzeichnung', daten.kennzeichnung);
+  setze('heim', daten.heim, 54, 30);
+  setze('gast', daten.gast, 54, 30);
+  const mitZahl = daten.heimPunkte !== undefined;
+  for (const id of ['heimPunkte', 'gastPunkte']) {
+    $(id).parentElement.classList.toggle('leer', !mitZahl);
+    if (mitZahl) setzeZahl(id, daten[id]);
+  }
+  // Mit der Zahl daneben ist weniger Platz für den Namen, deshalb erst danach einpassen.
+  passeEin($('heim'), 54, 30);
+  passeEin($('gast'), 54, 30);
+  $('spiel').classList.toggle('leer', daten.spielstand === 'nein' || (!String(daten.heim || '').trim() && !String(daten.gast || '').trim()));
+  $('farbe1').style.background = istFarbe(daten.heimFarbe) ? daten.heimFarbe : 'transparent';
+  $('farbe2').style.background = istFarbe(daten.gastFarbe) ? daten.gastFarbe : 'transparent';
+  zeichneUhr();
+  werbung();
+}
+const stopp = window.stop;
+window.stop = function () {
+  stopp();
+  ende = performance.now();
+};
+</script>
+</body>
+</html>

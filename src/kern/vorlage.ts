@@ -124,6 +124,7 @@ function pruefeFeld(roh: unknown, nr: number, ids: Set<string>, fehler: string[]
     }
     if (texte(roh.dabeiNull).length) feld.dabeiNull = texte(roh.dabeiNull);
   }
+  if (typ === 'liste' && roh.videos === true) feld.videos = true;
   if (typ === 'darts') feld.spieler = [texte(roh.spieler)[0] ?? '', texte(roh.spieler)[1] ?? ''];
   if (typ === 'spieluhr') {
     const spieluhr = pruefeSpieluhr(roh, name, fehler);

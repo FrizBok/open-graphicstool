@@ -110,6 +110,14 @@ In „Live“ zeigt es, was wirklich abgespielt wird. Bleibt es leer, hat keine 
 
 Vor der Sendung einmal mit dem eigenen Aufbau ausprobieren, dass Bild und Ton zusammenpassen: Bildmischer und Audio-Interface verzögern unterschiedlich.
 
+### Pause mit Werbung
+
+Produktionen der Arten Sport und E-Sport haben die Grafik „Pause mit Werbung“: Videos und Bilder laufen nacheinander und dann wieder von vorn, daneben stehen Spielstand und Countdown. Auf Wunsch füllt die Werbung das ganze Bild.
+
+1. In „Vorbereiten“ die Grafik öffnen und bei „Videos und Bilder“ alles auf einmal hochladen.
+2. „Ansehen und sortieren“ öffnet die Liste. Dort lassen sich Einträge verschieben, aus- und wieder einschalten, auch während der Sendung.
+3. In „Live“ stehen Restzeit, der nächste Eintrag, Lautstärke und Pegel. „Nächste Werbung“ springt weiter.
+
 ## In OBS einrichten
 
 1. Quelle hinzufügen → **Browser**.

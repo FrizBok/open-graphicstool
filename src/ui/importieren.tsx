@@ -7,9 +7,8 @@ import type { Blatt } from '../kern/tabelle.ts';
 import type { Feld, Felddaten } from '../kern/typen.ts';
 import { Dialog } from './dialoge.tsx';
 import { useDienste } from './dienste.ts';
-import { dateiStamm, istUhrfeld, startetImAblauf, startwerte, vorlageVon } from './helfer.ts';
+import { dateiStamm, istUhrfeld, startetImAblauf, startwerte, vorlageVon, istVideo } from './helfer.ts';
 import { ApiFehler, ladeHoch, senden } from './verbindung.ts';
-import { MAZ_ARTEN } from './maz.tsx';
 import { istWebm } from './video.tsx';
 import { schickeText } from './vorlagen.tsx';
 import { Vorschau } from './vorschau.tsx';
@@ -17,7 +16,6 @@ import { Vorschau } from './vorschau.tsx';
 const istBild = (d: File) => /\.(png|jpe?g|svg|webp|gif|avif)$/i.test(d.name);
 const istZip = (d: File) => /\.zip$/i.test(d.name);
 const istSeite = (d: File) => /\.html?$/i.test(d.name);
-const istVideo = (d: File) => MAZ_ARTEN.split(',').some((a) => d.name.toLowerCase().endsWith(a));
 const istAnderesVideo = (d: File) => /\.(mkv|avi|mxf|mpe?g|m2ts|mts|wmv|flv)$/i.test(d.name);
 const istTabelle = (d: File) => /\.(xlsx|xlsm|xls|csv|tsv|txt)$/i.test(d.name);
 

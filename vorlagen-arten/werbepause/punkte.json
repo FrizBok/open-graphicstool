@@ -1,0 +1,30 @@
+{
+  "format": 1,
+  "name": "Pause mit Werbung",
+  "beschreibung": "Werbevideos und Bilder nacheinander, daneben Spielstand und Countdown.",
+  "ebene": 3,
+  "aufloesung": {
+    "breite": 1920,
+    "hoehe": 1080
+  },
+  "ausblendDauer": 800,
+  "felder": [
+    {"id": "werbung", "typ": "liste", "label": "Videos und Bilder", "gruppe": "Werbung", "videos": true, "beispiel": "werbung"},
+    {"id": "groesse", "typ": "auswahl", "label": "Größe der Werbung", "gruppe": "Werbung", "optionen": [{"wert": "daneben", "label": "Mit Spielstand und Countdown daneben"}, {"wert": "voll", "label": "Ganzes Bild"}], "beispiel": "daneben"},
+    {"id": "sekunden", "typ": "zahl", "label": "Sekunden pro Bild (Videos laufen ganz)", "gruppe": "Werbung", "min": 1, "max": 120, "schritt": 1, "beispiel": 8},
+    {"id": "lautstaerke", "typ": "zahl", "label": "Lautstärke in Prozent", "gruppe": "Werbung", "min": 0, "max": 100, "schritt": 5, "beispiel": 100},
+    {"id": "kennzeichnung", "typ": "text", "label": "Kennzeichnung (leer = ohne)", "gruppe": "Werbung", "beispiel": "Anzeige"},
+    {"id": "titel", "typ": "text", "label": "Titel (leer = ohne)", "gruppe": "Pause", "beispiel": "Pause", "wenn": {"feld": "groesse", "wert": "daneben"}},
+    {"id": "hinweis", "typ": "text", "label": "Zeile über dem Countdown (leer = ohne)", "gruppe": "Pause", "beispiel": "Weiter in", "wenn": {"feld": "groesse", "wert": "daneben"}},
+    {"id": "zeit", "typ": "uhr", "label": "Countdown", "gruppe": "Pause", "beispiel": 900, "wenn": {"feld": "groesse", "wert": "daneben"}},
+    {"id": "nachher", "typ": "text", "label": "Text, wenn die Zeit um ist", "gruppe": "Pause", "beispiel": "Gleich geht es weiter", "wenn": {"feld": "groesse", "wert": "daneben"}},
+    {"id": "spielstand", "typ": "auswahl", "label": "Spielstand zeigen", "gruppe": "Spielstand", "optionen": [{"wert": "ja", "label": "Ja"}, {"wert": "nein", "label": "Nein"}], "beispiel": "ja", "wenn": {"feld": "groesse", "wert": "daneben"}},
+    {"id": "heim", "typ": "text", "label": "Team links", "gruppe": "Spielstand", "beispiel": "HEIM", "gemeinsam": "heim", "wenn": {"feld": "spielstand", "wert": "ja"}},
+    {"id": "gast", "typ": "text", "label": "Team rechts", "gruppe": "Spielstand", "beispiel": "GAST", "gemeinsam": "gast", "wenn": {"feld": "spielstand", "wert": "ja"}},
+    {"id": "heimPunkte", "typ": "zahl", "label": "Punkte links", "gruppe": "Spielstand", "min": 0, "schritt": 1, "beispiel": 0, "gemeinsam": "heimpunkte", "wenn": {"feld": "spielstand", "wert": "ja"}},
+    {"id": "gastPunkte", "typ": "zahl", "label": "Punkte rechts", "gruppe": "Spielstand", "min": 0, "schritt": 1, "beispiel": 0, "gemeinsam": "gastpunkte", "wenn": {"feld": "spielstand", "wert": "ja"}},
+    {"id": "farbe", "typ": "farbe", "label": "Grundfarbe", "gruppe": "Gestaltung", "beispiel": "#0c0b0a"},
+    {"id": "heimFarbe", "typ": "farbe", "label": "Farbe links", "gruppe": "Gestaltung", "beispiel": "#e5342b", "gemeinsam": "heimfarbe"},
+    {"id": "gastFarbe", "typ": "farbe", "label": "Farbe rechts", "gruppe": "Gestaltung", "beispiel": "#2f7de0", "gemeinsam": "gastfarbe"}
+  ]
+}

@@ -2,11 +2,11 @@
 
 import { render } from 'preact';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { AusgabenStand, Eintrag, Info, Liste, NotfallStand, ProduktionKurz, ServerNachricht, UpdateStand, ZustandNachricht } from '../kern/typen.ts';
+import type { AusgabenStand, Eintrag, Info, Liste, ListenEintrag, NotfallStand, ProduktionKurz, ServerNachricht, UpdateStand, ZustandNachricht } from '../kern/typen.ts';
 import { NeueGrafik, Rueckfrage } from './dialoge.tsx';
 import { DiensteKontext, useJetzt, type Dienste, type Frage } from './dienste.ts';
 import { MAZ_ID, MAZ_VORLAGE } from '../kern/maz.ts';
-import { dateiStamm, startetImAblauf, startwerte, vorlageVon } from './helfer.ts';
+import { dateiStamm, istVideo, spieltVideos, startetImAblauf, startwerte, vorlageVon } from './helfer.ts';
 import { meldePegel } from './maz.tsx';
 import { Importieren } from './importieren.tsx';
 import { Live, type Sicht } from './live.tsx';
@@ -267,14 +267,19 @@ function App({ pruefeZugang }: { pruefeZugang: () => Promise<void> }) {
         setSeite('ton');
         setDialog('produktion');
       },
-      logosHochladen: async (dateien, id) => {
-        const bilder = await dienste.bilderHochladen(dateien, id);
-        if (!bilder.length) return 0;
+      logosHochladen: async (dateien, id, onStand) => {
+        const neu: Pick<ListenEintrag, 'name' | 'bild' | 'video'>[] = [];
+        for (const [i, datei] of dateien.entries()) {
+          if (istVideo(datei)) await tu(async () => void neu.push({ name: dateiStamm(datei.name), bild: '', video: await dienste.videoHochladen(datei, (a) => onStand?.((i + a) / dateien.length)) }));
+          else for (const b of await dienste.bilderHochladen([datei], id)) neu.push({ name: b.name, bild: b.pfad });
+          onStand?.((i + 1) / dateien.length);
+        }
+        if (!neu.length) return 0;
         const ok = await dienste.aendereListe(id, (l) => ({
-          name: l.name === 'sponsoren' ? 'Sponsoren' : l.name,
-          eintraege: [...l.eintraege, ...bilder.map((b) => ({ id: '', name: b.name, text: '', bild: b.pfad, aktiv: true }))],
+          name: { sponsoren: 'Sponsoren', werbung: 'Werbung' }[l.name] ?? l.name,
+          eintraege: [...l.eintraege, ...neu.map((b) => ({ id: '', text: '', aktiv: true, ...b }))],
         }));
-        return ok ? bilder.length : 0;
+        return ok ? neu.length : 0;
       },
       legeAusVorlagen: async (ids) => {
         const p = stand.current?.produktion;
@@ -343,7 +348,7 @@ function App({ pruefeZugang }: { pruefeZugang: () => Promise<void> }) {
   ablegen.current = (dateien) => {
     if (!d || reserve || !verbunden || !dateien.length) return;
     const inLogos = ort?.bereich === 'vorbereiten' && ort.teil === 'logos' && liste && !liste.fehler.length;
-    if (inLogos && !importDateien && dateien.every((x) => /\.(png|jpe?g|svg|webp|gif|avif)$/i.test(x.name))) void d.logosHochladen(dateien, liste.id);
+    if (inLogos && !importDateien && dateien.every((x) => /\.(png|jpe?g|svg|webp|gif|avif)$/i.test(x.name) || (istVideo(x) && spieltVideos(d.produktion, liste.id)))) void d.logosHochladen(dateien, liste.id);
     else {
       setVorlagenDialog((x) => (x?.art === 'claude' || x?.art === 'uebernehmen' ? null : x));
       setImportDateien(dateien);

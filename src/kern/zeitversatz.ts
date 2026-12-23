@@ -23,6 +23,7 @@ export function verschiebeEbenen(ebenen: EbeneZustand[], ms: number): EbeneZusta
     seit: e.seit + ms,
     bis: e.bis === null ? null : e.bis + ms,
     maz: e.maz && { ...e.maz, start: e.maz.start === null ? null : e.maz.start + ms },
+    ...(e.spot && { spot: { ...e.spot, start: e.spot.start + ms } }),
   }));
 }
 

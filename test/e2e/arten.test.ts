@@ -65,7 +65,7 @@ test('Beim Anlegen Sport und Handball wählen, danach ist alles vorbereitet', as
   await ui.locator('.zeile', { hasText: 'Spielstand' }).waitFor();
   const p = (await stand()).produktion!;
   assert.equal(p.name, 'Pokalspiel');
-  assert.deepEqual(p.vorlagen.map((v) => v.id).sort(), ['bauchbinde', 'spielstand', 'sponsoren', 'start-und-pause', 'zwischenstand']);
+  assert.deepEqual(p.vorlagen.map((v) => v.id).sort(), ['bauchbinde', 'spielstand', 'sponsoren', 'start-und-pause', 'werbepause', 'zwischenstand']);
   await ui.locator('.zeile', { hasText: 'Spielstand' }).click();
   await bild('vorbereiten-handball');
 });

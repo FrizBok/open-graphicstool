@@ -3,6 +3,9 @@
 import { useRef, useState } from 'preact/hooks';
 import type { Liste, ListenEintrag } from '../kern/typen.ts';
 import { useDienste } from './dienste.ts';
+import { MAZ_ARTEN, spieltVideos } from './helfer.ts';
+import { prozent } from './maz.tsx';
+import { VideoBild } from './werbung.tsx';
 import { BILD_ARTEN, Kommit } from './felder.tsx';
 import { loeschen } from './verbindung.ts';
 
@@ -62,7 +65,8 @@ export function LogoListe({ liste, onWeg }: { liste: Liste; onWeg: () => void })
   const { produktion, aendereListe, logosHochladen, fragen, tu } = useDienste();
   const [zug, setZug] = useState<string | null>(null);
   const [ziel, setZiel] = useState<{ id: string; danach: boolean } | null>(null);
-  const [laedt, setLaedt] = useState(false);
+  const [laedt, setLaedt] = useState<number | null>(null);
+  const werbung = spieltVideos(produktion, liste.id);
   const datei = useRef<HTMLInputElement>(null);
 
   const aendere = (fn: (e: ListenEintrag[]) => ListenEintrag[]) => void aendereListe(liste.id, (l) => ({ ...l, eintraege: fn(l.eintraege) }));
@@ -78,14 +82,14 @@ export function LogoListe({ liste, onWeg }: { liste: Liste; onWeg: () => void })
     });
   const hochladen = async (dateien: File[]) => {
     if (!dateien.length) return;
-    setLaedt(true);
-    await logosHochladen(dateien, liste.id);
-    setLaedt(false);
+    setLaedt(0);
+    await logosHochladen(dateien, liste.id, setLaedt);
+    setLaedt(null);
   };
   const loesche = async () => {
     const nutzer = produktion.eintraege.filter((e) => Object.values(e.daten).includes(liste.id)).length;
-    const text = nutzer ? `${nutzer === 1 ? 'Eine Grafik zeigt' : `${nutzer} Grafiken zeigen`} diese Liste und ${nutzer === 1 ? 'hat' : 'haben'} danach keine Logos mehr.` : 'Keine Grafik zeigt diese Liste.';
-    if (await fragen({ titel: `Liste „${liste.name}“ löschen?`, text: `${text} Die Bilddateien bleiben erhalten.`, ja: 'Löschen' })) {
+    const text = nutzer ? `${nutzer === 1 ? 'Eine Grafik zeigt' : `${nutzer} Grafiken zeigen`} diese Liste und ${nutzer === 1 ? 'hat' : 'haben'} danach keine ${werbung ? 'Werbung' : 'Logos'} mehr.` : 'Keine Grafik zeigt diese Liste.';
+    if (await fragen({ titel: `Liste „${liste.name}“ löschen?`, text: `${text} Die Dateien bleiben erhalten.`, ja: 'Löschen' })) {
       if (await tu(() => loeschen(`/api/listen/${encodeURIComponent(liste.id)}`))) onWeg();
     }
   };
@@ -103,7 +107,7 @@ export function LogoListe({ liste, onWeg }: { liste: Liste; onWeg: () => void })
       <header>
         <div>
           <Kommit class="listenname" aria-label="Name der Liste" maxLength={100} wert={liste.name} onFertig={(name) => name.trim() && void aendereListe(liste.id, (l) => ({ ...l, name }))} />
-          <p class="leise">Die Grafiken zeigen diese Logos in dieser Reihenfolge. Änderungen gelten sofort, auch auf Sendung.</p>
+          <p class="leise">{werbung ? 'Videos und Bilder laufen in dieser Reihenfolge nacheinander und dann wieder von vorn.' : 'Die Grafiken zeigen diese Logos in dieser Reihenfolge.'} Änderungen gelten sofort, auch auf Sendung.</p>
         </div>
         <button class="knopf still" onClick={() => void loesche()}>
           Liste löschen
@@ -132,7 +136,7 @@ export function LogoListe({ liste, onWeg }: { liste: Liste; onWeg: () => void })
               draggable
               tabIndex={0}
               role="group"
-              aria-label={`${e.name || 'Logo'}, Platz ${i + 1}. Alt und Pfeiltaste ändert die Reihenfolge`}
+              aria-label={`${e.name || (werbung ? 'Eintrag' : 'Logo')}, Platz ${i + 1}. Alt und Pfeiltaste ändert die Reihenfolge`}
               onKeyDown={(ev) => {
                 const nachbar = ev.altKey && (ev.key === 'ArrowLeft' ? liste.eintraege[i - 1] : ev.key === 'ArrowRight' ? liste.eintraege[i + 1] : undefined);
                 if (!nachbar) return;
@@ -148,9 +152,9 @@ export function LogoListe({ liste, onWeg }: { liste: Liste; onWeg: () => void })
                 setZiel(null);
               }}
             >
-              {e.bild ? <img src={medienUrl(produktion.id, e.bild)} alt="" draggable={false} /> : <span>Ohne Bild</span>}
+              {e.video ? <VideoBild key={e.video} video={produktion.videos.find((v) => v.pfad === e.video)} /> : e.bild ? <img src={medienUrl(produktion.id, e.bild)} alt="" draggable={false} /> : <span>Ohne Bild</span>}
             </div>
-            <Kommit aria-label="Name des Logos" wert={e.name} maxLength={200} onFertig={(name) => aendereEines(e.id, { name })} />
+            <Kommit aria-label={werbung ? 'Name des Eintrags' : 'Name des Logos'} wert={e.name} maxLength={200} onFertig={(name) => aendereEines(e.id, { name })} />
             <div class="lfuss">
               <label class="haken">
                 <input type="checkbox" checked={e.aktiv} onChange={(ev) => aendereEines(e.id, { aktiv: ev.currentTarget.checked })} />
@@ -162,17 +166,17 @@ export function LogoListe({ liste, onWeg }: { liste: Liste; onWeg: () => void })
             </div>
           </div>
         ))}
-        <button class="ablage" disabled={laedt} onClick={() => datei.current?.click()}>
+        <button class="ablage" disabled={laedt !== null} onClick={() => datei.current?.click()}>
           <span>
-            <b>{laedt ? 'Wird hochgeladen …' : 'Logos hochladen'}</b>
-            PNG, JPG oder SVG
+            <b>{laedt !== null ? `Wird hochgeladen, ${prozent(laedt)}` : werbung ? 'Videos und Bilder hochladen' : 'Logos hochladen'}</b>
+            {werbung ? 'MP4, MOV, WebM, PNG oder JPG' : 'PNG, JPG oder SVG'}
           </span>
         </button>
         <input
           ref={datei}
           type="file"
           multiple
-          accept={BILD_ARTEN}
+          accept={werbung ? `${MAZ_ARTEN},${BILD_ARTEN}` : BILD_ARTEN}
           hidden
           onChange={(e) => {
             const dateien = [...(e.currentTarget.files ?? [])];

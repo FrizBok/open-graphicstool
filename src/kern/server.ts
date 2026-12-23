@@ -22,6 +22,7 @@ import { pruefeListe } from './listen.ts';
 import type { FernDatei } from './kopie.ts';
 import { Notfall, type SendeStand } from './notfall.ts';
 import { alleVorlagen, istSchleife, MAZ_ID, MAZ_VORLAGE, mazEnde, neueMaz, schalteMaz, VORLAUF, vorlageVon as vorlageAus } from './maz.ts';
+import { naechsterSpot, spotsVon, stelleSpot } from './spots.ts';
 import { MEDIEN_ORDNER, Produktionen, VORLAGE_HTML, VORLAGEN_ORDNER, schreibeSicher } from './produktionen.ts';
 import { Sendung, pruefeEbene } from './sendung.ts';
 import { sendeDatei, sichererPfad } from './statisch.ts';
@@ -302,6 +303,8 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
       if (produktion !== letzteProduktion) {
         letzteProduktion = produktion;
         dateienStand++;
+        // Eine geänderte Werbeliste kann bestimmen, was als Nächstes läuft.
+        planeWecker();
       }
       if (notfall.rolle === 'haupt' && sendung.stand().ebenen.length) hatGesendet = true;
       notfall.sendungGeaendert();
@@ -402,6 +405,11 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
     // Auf dem Notfall-PC entscheidet der Haupt-PC, wann etwas ausgeht. Übernimmt dieser hier, geht es sofort weiter.
     if (notfall.rolle === 'reserve') return;
     const zeiten = [sendung.abgelaufeneAusblenden()];
+    for (const e of sendung.stand().ebenen) {
+      const spot = stelleSpot(spotsVon(produktion, vorlageVon(e.vorlage), e.daten), e.spot ?? null, Date.now());
+      if (spot !== (e.spot ?? null)) sendung.setzeSpot(e.ebene, spot);
+      if (spot) zeiten.push(spot.start + spot.dauer);
+    }
     for (const e of sendung.stand().ebenen) {
       const ende = mazEnde(e);
       if (ende === null) continue;
@@ -773,6 +781,15 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
     return neueMaz(v.dauer, Date.now());
   }
 
+  const spotFuer = (vorlage: string, daten: Felddaten) => stelleSpot(spotsVon(produktion, vorlageVon(vorlage), daten), null, Date.now());
+
+  /** Nächste Seite einer mehrstufigen Grafik, in der Werbepause der nächste Eintrag. */
+  function schalteWeiter(ebene: number): void {
+    const e = sendung.ebene(ebene);
+    if (e?.spot) sendung.setzeSpot(ebene, naechsterSpot(spotsVon(produktion, vorlageVon(e.vorlage), e.daten), e.spot, Date.now() + 100));
+    else sendung.weiter(ebene);
+  }
+
   /** Bringt gemeinsame Felder, zum Beispiel den Spendenstand, in allen laufenden Grafiken auf den gespeicherten Stand. */
   function gleicheGemeinsameAb(): void {
     for (const e of sendung.stand().ebenen) {
@@ -897,7 +914,7 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
     const e = finde(produktion.eintraege, id);
     const vorlage = vorlageAusProduktion(e.vorlage);
     const daten = stelleUhren(vorlage, bereinigeDaten(vorlage, e.daten), Date.now());
-    const gezeigt = sendung.zeigen(e.ebene ?? vorlage.ebene, e.vorlage, daten, { eintrag: e.id, standzeit: e.standzeit }, mazFuer(e.vorlage, daten));
+    const gezeigt = sendung.zeigen(e.ebene ?? vorlage.ebene, e.vorlage, daten, { eintrag: e.id, standzeit: e.standzeit }, mazFuer(e.vorlage, daten), spotFuer(e.vorlage, daten));
     if (e.imAblauf) ablaufPosition = e.id;
     return { ebene: gezeigt.ebene, instanz: gezeigt.instanz };
   }
@@ -959,7 +976,7 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
       ablaufPosition = null;
       verteileZustand();
     },
-    schritt: (ebene) => sendung.weiter(ebene),
+    schritt: schalteWeiter,
     uhr: (k) => bedieneUhr(k),
     zahl: bedieneZahl,
     maz: bedieneMaz,
@@ -1192,7 +1209,7 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
       }
       if (methode === 'DELETE' && a && b === 'videos') {
         const pfad = params.get('pfad') ?? '';
-        if (produktion?.id === a && sendung.stand().ebenen.some((e) => e.maz && e.daten.video === pfad)) throw new EingabeFehler('Dieses Video ist gerade auf Sendung. Blende es zuerst aus.');
+        if (produktion?.id === a && sendung.stand().ebenen.some((e) => (e.maz && e.daten.video === pfad) || (e.spot && spotsVon(produktion, vorlageVon(e.vorlage), e.daten).some((s) => s.video?.pfad === pfad)))) throw new EingabeFehler('Dieses Video ist gerade auf Sendung. Blende es zuerst aus.');
         await loescheMaz(produktionen, a, pfad);
         if (produktion?.id === a) await nacheinander(uebernehmeVonPlatte);
         return sendeJson(res, 200, { ok: true });
@@ -1392,7 +1409,7 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
           const vorlage = vorlageAusProduktion(k.vorlage);
           const ebene = k.ebene === undefined ? vorlage.ebene : pruefeEbene(k.ebene);
           const daten = stelleUhren(vorlage, bereinigeDaten(vorlage, k.daten), Date.now());
-          const e = sendung.zeigen(ebene, String(k.vorlage), daten, null, mazFuer(String(k.vorlage), daten));
+          const e = sendung.zeigen(ebene, String(k.vorlage), daten, null, mazFuer(String(k.vorlage), daten), spotFuer(String(k.vorlage), daten));
           return sendeJson(res, 200, { ebene: e.ebene, instanz: e.instanz });
         }
         case 'aktualisieren': {
@@ -1404,7 +1421,7 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
           return sendeJson(res, 200, { ok: true });
         }
         case 'weiter':
-          sendung.weiter(pruefeEbene(k.ebene));
+          schalteWeiter(pruefeEbene(k.ebene));
           return sendeJson(res, 200, { ok: true });
         case 'ausblenden':
           sendung.ausblenden(pruefeEbene(k.ebene));

@@ -38,6 +38,8 @@ export interface Feld {
   spieluhr?: Spieluhr;
   /** Nur bei "darts": Textfelder mit den Namen der beiden Spieler. */
   spieler?: [string, string];
+  /** Nur bei "liste": Die Einträge dürfen Videos sein und laufen auf Sendung nacheinander, siehe spots.ts. */
+  videos?: boolean;
   /** Felder mit demselben Namen haben in der ganzen Produktion denselben Inhalt, zum Beispiel "spendenstand". */
   gemeinsam?: string;
 }
@@ -200,6 +202,8 @@ export interface ListenEintrag {
   text: string;
   /** Pfad im Medienordner, leer = ohne Bild. */
   bild: string;
+  /** Pfad im Medienordner. Nur in Listen, die eine Grafik nacheinander abspielt. */
+  video?: string;
   aktiv: boolean;
 }
 
@@ -235,6 +239,17 @@ export interface MazStand {
   start: number | null;
   /** Stelle, an der das Video angehalten ist. */
   position: number;
+}
+
+/** Der Eintrag einer Werbeliste, der gerade läuft. */
+export interface SpotStand {
+  /** Kennung des Eintrags. */
+  id: string;
+  /** Sein Platz unter den Einträgen, die laufen. */
+  nr: number;
+  /** Beginn (Uhr des Grafik-PCs), beim ersten kurz in der Zukunft. */
+  start: number;
+  dauer: number;
 }
 
 /** Wo der Ton der Videos zu hören ist. Vorschau, Maske und alle übrigen Ausgaben bleiben stumm. */
@@ -285,6 +300,8 @@ export interface EbeneZustand {
   bis: number | null;
   /** Nur bei einer MAZ. */
   maz: MazStand | null;
+  /** Nur bei einer Grafik, die eine Liste aus Videos und Bildern abspielt. */
+  spot?: SpotStand | null;
 }
 
 /** Ebene mit allem, was die Ausgabeseite zum Abspielen braucht. */

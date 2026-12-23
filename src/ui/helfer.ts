@@ -1,6 +1,7 @@
 // Namen und Einordnung der Grafiken, so wie die Bedienoberfläche sie zeigt. Ohne Netzwerk und ohne DOM.
 
 import { MAZ_ID, MAZ_VORLAGE, vorlageVon } from '../kern/maz.ts';
+import { spotFeld } from '../kern/spots.ts';
 import type { Aufloesung, AusgabenStand, Eintrag, Feld, Felddaten, Feldwert, Produktion, TonStand, Uhrwert, VideoInfo, Vorlage, ZustandNachricht } from '../kern/typen.ts';
 
 export { vorlageVon };
@@ -30,6 +31,14 @@ export function artVon(e: Eintrag, vorlage: Vorlage | null): string {
 
 /** Das Video einer MAZ, null bei allen anderen Grafiken und wenn die Datei fehlt. */
 export const videoVon = (p: Produktion, e: Pick<Eintrag, 'vorlage' | 'daten'>): VideoInfo | null => (e.vorlage === MAZ_ID && p.videos.find((v) => v.pfad === e.daten.video)) || null;
+
+/** Spielt eine Grafik diese Liste nacheinander ab? Dann gehören auch Videos hinein. */
+export const spieltVideos = (p: Produktion, liste: string): boolean =>
+  !!p.listen.find((l) => l.id === liste)?.eintraege.some((x) => x.video) ||
+  p.vorlagen.some((v) => {
+    const f = spotFeld(v.vorlage);
+    return !!f && (f.beispiel === liste || p.eintraege.some((e) => e.vorlage === v.id && e.daten[f.id] === liste));
+  });
 
 /** Wie artVon, bei einer MAZ mit der Länge. */
 export function unterzeile(e: Eintrag, p: Produktion): string {
@@ -138,5 +147,8 @@ export const tonKommtAn = (z: Pick<ZustandNachricht, 'ton' | 'obsOffen'>, a: Pic
 
 /** Wo der Ton der Videos zu hören sein soll, leer = nirgends. */
 export const tonText = (t: TonStand) => [t.obs && 'OBS und vMix', t.ndi && 'NDI', t.sdi && 'SDI', t.geraet?.name].filter(Boolean).join(', ');
+
+export const MAZ_ARTEN = '.mp4,.m4v,.mov,.webm';
+export const istVideo = (d: File) => MAZ_ARTEN.split(',').some((a) => d.name.toLowerCase().endsWith(a));
 
 export const dateiStamm = (name: string) => name.replace(/\.[^.]+$/, '');
