@@ -317,6 +317,25 @@ test('Bedienung: MAZ importieren, vorbereiten und in Live bedienen', async () =>
   assert.deepEqual(nachAussen, []);
 });
 
+test('Live warnt, wenn der Ton einer MAZ nirgends ankommt', async () => {
+  const ui = await (await kontext({ width: 1440, height: 900 })).newPage();
+  ui.setDefaultTimeout(8000);
+  await ui.goto(`${server.url}/#live`);
+  await zeige({ ende: 'schleife' });
+  await ui.getByText('Zu hören über OBS und vMix.').waitFor();
+  // Das Sendebild in „Live“ ist stumm und zählt nicht als OBS.
+  const adresse = obs.url();
+  await obs.goto('about:blank');
+  await ui.getByText('Der Ton ist gerade nirgends zu hören.').waitFor();
+  await ui.getByRole('button', { name: 'Tonausgang wählen' }).click();
+  await ui.getByLabel(/^OBS und vMix/).waitFor();
+  await ui.getByRole('button', { name: 'Schließen' }).click();
+  await obs.goto(adresse);
+  await ui.getByText('Zu hören über OBS und vMix.').waitFor();
+  await aus();
+  await ui.context().close();
+});
+
 test('Tonmeter: links und rechts getrennt, in Vorbereiten auch stumm, Warnung bei Übersteuerung', async () => {
   // Links 1,3-fache Vollaussteuerung, rechts −20 dB.
   const daten = await fs.readFile(path.join(WURZEL, 'test', 'daten', 'pegel.webm'));

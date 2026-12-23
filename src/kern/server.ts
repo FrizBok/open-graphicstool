@@ -246,11 +246,13 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
   }
 
   function zustand(): ZustandNachricht {
-    return { art: 'zustand', version: sendung.stand().version, serverZeit: Date.now(), produktion, ebenen: ebenenFuerAusgabe(), vorlagenStand, medienStand, ablaufPosition, ton, rolle: notfall.rolle, ausweich: notfall.ausweich() };
+    return { art: 'zustand', version: sendung.stand().version, serverZeit: Date.now(), produktion, ebenen: ebenenFuerAusgabe(), vorlagenStand, medienStand, ablaufPosition, ton, obsOffen: obsSeiten.size > 0, rolle: notfall.rolle, ausweich: notfall.ausweich() };
   }
 
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
   const lebendig = new WeakSet<WebSocket>();
+  /** Ausgabeseiten in OBS, vMix oder einem Browser. Die eigenen Fenster des Programms nennen ihre Tonseite. Seiten älterer Versionen tun das nicht und zählen hier mit. */
+  const obsSeiten = new Set<WebSocket>();
   /** Verbindungen der Bedienoberfläche mit ihrer Anfrage, damit sich der Zugang später noch einmal prüfen lässt. */
   const bedienplaetze = new Map<WebSocket, IncomingMessage>();
 
@@ -284,6 +286,11 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
       steuerleitung.geaendert();
       if (produktion) opt.ausgaben?.setzeAufloesung(produktion.aufloesung);
     });
+  }
+  /** Ob OBS die Ausgabe offen hat, braucht nur die Bedienoberfläche. */
+  function sendeObsOffen(): void {
+    const text = JSON.stringify(zustand());
+    for (const ws of bedienplaetze.keys()) if (ws.readyState === ws.OPEN) ws.send(text);
   }
   /** Der Stand der Ausgabewege geht nur an Bedienoberflächen. */
   function sendeAusgaben(an: Iterable<WebSocket> = bedienplaetze.keys()): void {
@@ -404,6 +411,14 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
       bedienplaetze.set(ws, req);
       ws.on('close', () => bedienplaetze.delete(ws));
     } else if (hatParameter(req, 'vorschau')) vorschauen.add(ws);
+    else if (['obs', null].includes(new URL(req.url ?? '/', 'http://x').searchParams.get('ton'))) {
+      obsSeiten.add(ws);
+      if (obsSeiten.size === 1) sendeObsOffen();
+      ws.on('close', () => {
+        obsSeiten.delete(ws);
+        if (!obsSeiten.size) sendeObsOffen();
+      });
+    }
     ws.on('pong', () => lebendig.add(ws));
     ws.on('close', () => {
       if (tonFenster === ws) meldeTon(null, '');

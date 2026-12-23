@@ -119,11 +119,12 @@ function pruefeFeld(roh: unknown, nr: number, ids: Set<string>, fehler: string[]
       if (text(k.minus) && text(k.plus)) feld.knoepfe = { minus: text(k.minus), plus: text(k.plus) };
       else warnungen.push(`${name}: "knoepfe" muss wie {"minus": "Zurück", "plus": "Weiter"} aussehen und wird ignoriert.`);
     }
-    if (roh.wenn !== undefined) {
-      const w = istObjekt(roh.wenn) ? roh.wenn : {};
-      if (typeof w.feld === 'string' && typeof w.wert === 'string') feld.wenn = { feld: w.feld, wert: w.wert };
-      else warnungen.push(`${name}: "wenn" muss wie {"feld": "markierung", "wert": "hand"} aussehen und wird ignoriert.`);
-    }
+  }
+  if (roh.wenn !== undefined) {
+    const w = istObjekt(roh.wenn) ? roh.wenn : {};
+    const texte = Array.isArray(w.wert) && w.wert.length > 0 && w.wert.every((x) => typeof x === 'string');
+    if (typeof w.feld === 'string' && (typeof w.wert === 'string' || texte)) feld.wenn = { feld: w.feld, wert: w.wert as string | string[] };
+    else warnungen.push(`${name}: "wenn" muss wie {"feld": "markierung", "wert": "hand"} aussehen und wird ignoriert.`);
   }
 
   if (roh.gemeinsam !== undefined) {

@@ -4,6 +4,7 @@ import type { JSX } from 'preact';
 import { useRef, useState } from 'preact/hooks';
 import type { Feld, Felddaten, Feldwert, Uhrwert, Vorlage } from '../kern/typen.ts';
 import { useDienste, useJetzt } from './dienste.ts';
+import { formular, kurzesLabel } from './formular.ts';
 import { uhrzeitIn } from './helfer.ts';
 import { VideoFeld } from './maz.tsx';
 
@@ -34,30 +35,34 @@ function UhrFeld({ id, uhr, onUhr }: { id: string; uhr: Uhrwert; onUhr: (w: UhrE
   const sekunden = Math.round(uhr.dauer % 60);
   const zahl = (t: string) => Math.max(0, Math.round(Number(t) || 0));
   return (
-    <div class="uhrfeld">
-      <select
-        id={id}
-        value={uhr.modus}
-        onChange={(e) => onUhr(e.currentTarget.value === 'uhrzeit' ? { uhrzeit: uhr.uhrzeit || uhrzeitIn(10, jetzt) } : { dauer: uhr.dauer || 600 })}
-      >
-        <option value="uhrzeit">Bis zu einer Uhrzeit</option>
-        <option value="dauer">Feste Dauer, startet per Knopf</option>
-      </select>
-      {uhr.modus === 'uhrzeit' ? (
-        <Kommit key="uhrzeit" type="time" aria-label="Uhrzeit" wert={uhr.uhrzeit} onFertig={(w) => onUhr({ uhrzeit: w })} />
-      ) : (
-        <div class="nebeneinander">
-          <label>
-            <Kommit type="number" min="0" max="1440" wert={String(minuten)} onFertig={(w) => onUhr({ dauer: zahl(w) * 60 + sekunden })} />
-            Min.
-          </label>
-          <label>
-            <Kommit type="number" min="0" max="59" wert={String(sekunden)} onFertig={(w) => onUhr({ dauer: minuten * 60 + zahl(w) })} />
-            Sek.
-          </label>
-        </div>
-      )}
-    </div>
+    <>
+      <div class="uhrfeld">
+        {uhr.modus === 'uhrzeit' ? (
+          <Kommit key="uhrzeit" id={id} type="time" wert={uhr.uhrzeit} onFertig={(w) => onUhr({ uhrzeit: w })} />
+        ) : (
+          <div class="nebeneinander">
+            <label>
+              <Kommit id={id} type="number" min="0" max="1440" aria-label="Minuten" wert={String(minuten)} onFertig={(w) => onUhr({ dauer: zahl(w) * 60 + sekunden })} />
+              Min.
+            </label>
+            <label>
+              <Kommit type="number" min="0" max="59" wert={String(sekunden)} onFertig={(w) => onUhr({ dauer: minuten * 60 + zahl(w) })} />
+              Sek.
+            </label>
+          </div>
+        )}
+        <select
+          class="uhrart"
+          aria-label="Art des Countdowns"
+          value={uhr.modus}
+          onChange={(e) => onUhr(e.currentTarget.value === 'uhrzeit' ? { uhrzeit: uhr.uhrzeit || uhrzeitIn(10, jetzt) } : { dauer: uhr.dauer || 600 })}
+        >
+          <option value="uhrzeit">Uhrzeit</option>
+          <option value="dauer">Feste Dauer</option>
+        </select>
+      </div>
+      {uhr.modus === 'dauer' && <p class="leise klein">Startet per Knopf im Bereich „Live“.</p>}
+    </>
   );
 }
 
@@ -145,24 +150,53 @@ function Eingabe({ feld, wert, kennung, onChange, onUhr }: { feld: Feld; wert: F
   }
 }
 
-/** Alle Felder einer Vorlage. Felder mit `gruppe` stehen eingeklappt darunter. */
+/** Was in der Beschriftung einer Uhr in Klammern steht. „HH:MM“ braucht das Zeitfeld nicht. */
+const uhrHinweis = (f: Feld) => {
+  const text = f.typ === 'uhr' ? f.label.slice(kurzesLabel(f.label).length).replace(/^\s*\((?:HH:MM,?\s*)?|\)\s*$/g, '') : '';
+  return text && text[0]!.toUpperCase() + text.slice(1);
+};
+
+/** Welche Gruppen auf- und zugeklappt wurden. Gilt für alle Grafiken derselben Vorlage, bis das Programm neu lädt. */
+const geklappt = new Map<string, boolean>();
+
+/** Alle Felder einer Vorlage, viele davon in Gruppen zum Aufklappen. Was gerade nichts bewirkt, fehlt. */
 export function Felder({ vorlage, daten, kennung, onFeld, onUhr }: { vorlage: Vorlage; daten: Felddaten; kennung: string; onFeld: (id: string, w: Feldwert) => void; onUhr: (id: string, w: UhrEinstellung) => void }) {
+  const { frei, gruppen } = formular(vorlage, daten);
   const zeile = (f: Feld) => (
     <div class={`feld ${f.typ === 'farbe' ? 'farbe' : ''}`} key={f.id}>
-      <label for={`${kennung}-${f.id}`}>{f.label}</label>
+      <label for={`${kennung}-${f.id}`}>{f.typ === 'uhr' ? kurzesLabel(f.label) : f.label}</label>
       <Eingabe feld={f} wert={daten[f.id]} kennung={kennung} onChange={(w) => onFeld(f.id, w)} onUhr={(w) => onUhr(f.id, w)} />
+      {uhrHinweis(f) && (daten[f.id] as Uhrwert | undefined)?.modus !== 'dauer' && <p class="leise klein">{uhrHinweis(f)}</p>}
     </div>
   );
-  const gruppen = [...new Set(vorlage.felder.map((f) => f.gruppe).filter(Boolean))];
   return (
     <>
-      {vorlage.felder.filter((f) => !f.gruppe).map(zeile)}
-      {gruppen.map((g) => (
-        <details key={g}>
-          <summary>{g}</summary>
-          <div class="innen">{vorlage.felder.filter((f) => f.gruppe === g).map(zeile)}</div>
-        </details>
-      ))}
+      {frei.map(zeile)}
+      {gruppen.length > 0 && (
+        <div class="feldgruppen">
+          {gruppen.map((g, i) => {
+            const merk = `${vorlage.name}/${g.name}`;
+            return (
+              <details key={merk} open={geklappt.get(merk) ?? (i === 0 && frei.length === 0)} onToggle={(e) => geklappt.set(merk, e.currentTarget.open)}>
+                <summary>
+                  <span>
+                    <b>{g.name}</b>
+                    {g.kurz && <small>{g.kurz}</small>}
+                    {!g.kurz && g.farben.length > 0 && (
+                      <small class="farbtupfer" aria-hidden="true">
+                        {g.farben.map((f, n) => (
+                          <i key={n} style={{ background: f }} />
+                        ))}
+                      </small>
+                    )}
+                  </span>
+                </summary>
+                <div class="innen">{g.felder.map(zeile)}</div>
+              </details>
+            );
+          })}
+        </div>
+      )}
     </>
   );
 }

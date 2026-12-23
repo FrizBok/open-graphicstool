@@ -49,7 +49,8 @@ Die drei Beispielvorlagen in [`vorlagen-beispiele/`](../vorlagen-beispiele) halt
 | `id` | Kennung, kommt als Schlüssel in `update()` an. Buchstaben ohne Umlaute, Ziffern, `_`, `-`, am Anfang ein Buchstabe. |
 | `typ` | Einer der Typen unten. |
 | `label` | Beschriftung im Formular. Ohne `label` steht dort die `id`. |
-| `gruppe` | Freiwillig. Überschrift, unter der das Formular das Feld einsortiert, zum Beispiel `"Gestaltung"` für Farben und Logo. |
+| `gruppe` | Freiwillig. Überschrift, unter der das Formular das Feld einsortiert, zum Beispiel `"Gestaltung"` für Farben und Logo. Gruppen lassen sich aufklappen. Ab etwa sieben Feldern jedes Feld einer Gruppe zuordnen, zum Beispiel `"Titel"`, `"Countdown"`, `"Sponsoren"`, `"Gestaltung"`. Die erste ist offen. Fehlen die Angaben, sortiert das Programm nach Feldtyp und Beschriftung. |
+| `wenn` | Freiwillig. `{ "feld": "anzeige", "wert": "countdown" }` zeigt das Feld im Formular nur, solange das andere Feld diesen Wert hat. Mehrere Werte als Liste: `"wert": ["beides", "countdown"]`. Für Felder, die sonst nichts bewirken. In `update()` kommt der Wert trotzdem an. |
 | `gemeinsam` | Freiwillig, nicht bei `uhr`. Felder mit demselben Namen, zum Beispiel `"spendenstand"`, haben in der ganzen Produktion denselben Inhalt: Einmal geändert, ändert er sich in allen Grafiken. |
 | `beispiel` | Wert, mit dem das Formular startet. Bei Zahl, Farbe, Auswahl, Uhr und Liste auch der Standardwert, wenn ein Befehl das Feld nicht mitschickt. |
 
@@ -57,14 +58,14 @@ Die drei Beispielvorlagen in [`vorlagen-beispiele/`](../vorlagen-beispiele) halt
 |---|---|---|
 | `text` | Text, einzeilig | |
 | `mehrzeilig` | Text mit Zeilenumbrüchen `\n` | |
-| `zahl` | Zahl | `min`, `max`, `schritt`, `knoepfe`, `wenn` (alle freiwillig) |
+| `zahl` | Zahl | `min`, `max`, `schritt`, `knoepfe` (alle freiwillig) |
 | `farbe` | `#rrggbb` | |
 | `auswahl` | der `wert` der gewählten Option | `optionen`: `["links", "rechts"]` oder `[{ "wert": "links", "label": "Linksbündig" }]` |
 | `bild` | fertige Adresse des Bildes (zum Beispiel `/p/Produktion/medien/logo.png`) oder leer | Das Formular bietet die Bilder aus dem Ordner `medien/` der Produktion an. |
 | `uhr` | Objekt mit dem Stand des Countdowns, siehe unten | `beispiel`: `"09:00"` (bis zu dieser Uhrzeit) oder `900` (Dauer in Sekunden) |
 | `liste` | Array mit den aktiven Einträgen einer Liste der Produktion, siehe unten | `beispiel`: Kennung der Liste, zum Beispiel `"sponsoren"` |
 
-### Schnellknöpfe für Zahlen (`knoepfe`, `wenn`)
+### Schnellknöpfe für Zahlen (`knoepfe`)
 
 Ein Feld vom Typ `zahl` kann im Bereich „Live“ zwei Knöpfe bekommen, zum Beispiel für Tore oder den nächsten Punkt im Tagesablauf:
 
@@ -74,7 +75,7 @@ Ein Feld vom Typ `zahl` kann im Bereich „Live“ zwei Knöpfe bekommen, zum Be
   "wenn": { "feld": "markierung", "wert": "hand" } }
 ```
 
-Ein Druck ändert die Zahl um `schritt`, höchstens bis `min` und `max`, und kommt sofort als `update()` an. Der Wert bleibt bei der vorbereiteten Grafik gespeichert, auch nach dem Ausblenden. Mit `wenn` erscheinen die Knöpfe nur, solange das andere Feld diesen Wert hat. Kurze Texte wählen, unter 20 Zeichen.
+Ein Druck ändert die Zahl um `schritt`, höchstens bis `min` und `max`, und kommt sofort als `update()` an. Der Wert bleibt bei der vorbereiteten Grafik gespeichert, auch nach dem Ausblenden. Mit `wenn` erscheinen das Feld und seine Knöpfe nur, solange das andere Feld diesen Wert hat. Kurze Texte wählen, unter 20 Zeichen.
 
 ### Countdown (`uhr`)
 

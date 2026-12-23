@@ -210,6 +210,7 @@ function App({ pruefeZugang }: { pruefeZugang: () => Promise<void> }) {
     const dienste: Dienste = {
       zustand,
       produktion,
+      ausgaben,
       versatz,
       medien,
       melde,

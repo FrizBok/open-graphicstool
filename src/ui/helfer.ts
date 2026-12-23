@@ -1,7 +1,7 @@
 // Namen und Einordnung der Grafiken, so wie die Bedienoberfläche sie zeigt. Ohne Netzwerk und ohne DOM.
 
 import { MAZ_ID, MAZ_VORLAGE, vorlageVon } from '../kern/maz.ts';
-import type { Aufloesung, Eintrag, Feld, Felddaten, Feldwert, Produktion, TonStand, Uhrwert, VideoInfo, Vorlage } from '../kern/typen.ts';
+import type { Aufloesung, AusgabenStand, Eintrag, Feld, Felddaten, Feldwert, Produktion, TonStand, Uhrwert, VideoInfo, Vorlage, ZustandNachricht } from '../kern/typen.ts';
 
 export { vorlageVon };
 
@@ -69,6 +69,9 @@ export function passtZurSuche(e: Eintrag, p: Produktion, suche: string): boolean
   return texte.join(' ').toLowerCase().includes(s);
 }
 
+/** Gilt "wenn" aus der Vorlage gerade? Ohne Angabe immer. */
+export const bedingungGilt = (wenn: Feld['wenn'], daten: Felddaten): boolean => !wenn || [wenn.wert].flat().includes(String(daten[wenn.feld] ?? ''));
+
 /** Zahlen kommen aus dem Formular als Text. Ein leeres Feld bekommt im Kern den Standardwert. */
 export function formularwerte(felder: Feld[], daten: Felddaten): Felddaten {
   const neu = { ...daten };
@@ -120,7 +123,17 @@ export const restSekunden = (u: Uhrwert, jetzt: number) => (u.ziel === null ? u.
 /** Dateigröße als "340 MB" oder "1,2 GB". */
 export const groesseText = (bytes: number) => (bytes < 1e9 ? `${Math.max(1, Math.round(bytes / 1e6))} MB` : `${(bytes / 1e9).toLocaleString('de-DE', { maximumFractionDigits: 1 })} GB`);
 
-/** Wo der Ton der Videos gerade zu hören ist, leer = nirgends. */
+/** Wo der Ton der Videos in diesem Moment wirklich ankommt. Leer = nirgends, auch wenn ein Weg gewählt ist. */
+export const tonKommtAn = (z: Pick<ZustandNachricht, 'ton' | 'obsOffen'>, a: Pick<AusgabenStand, 'ndi' | 'sdi'> | null): string =>
+  tonText({
+    ...z.ton,
+    obs: z.ton.obs && z.obsOffen,
+    geraet: z.ton.fehler ? null : z.ton.geraet,
+    ndi: z.ton.ndi && !!a?.ndi.an && !a.ndi.fehler,
+    sdi: z.ton.sdi && !!a?.sdi.laeuft && !a.sdi.fehler,
+  });
+
+/** Wo der Ton der Videos zu hören sein soll, leer = nirgends. */
 export const tonText = (t: TonStand) => [t.obs && 'OBS und vMix', t.ndi && 'NDI', t.sdi && 'SDI', t.geraet?.name].filter(Boolean).join(', ');
 
 export const dateiStamm = (name: string) => name.replace(/\.[^.]+$/, '');

@@ -30,8 +30,8 @@ export interface Feld {
   schritt?: number;
   /** Nur bei "zahl": Beschriftung der Schnellknöpfe, die im Bereich "Live" um `schritt` weiter- oder zurückzählen. */
   knoepfe?: { minus: string; plus: string };
-  /** Die Schnellknöpfe erscheinen nur, wenn ein anderes Feld diesen Wert hat. */
-  wenn?: { feld: string; wert: string };
+  /** Das Feld und seine Schnellknöpfe erscheinen nur, wenn ein anderes Feld diesen oder einen dieser Werte hat. */
+  wenn?: { feld: string; wert: string | string[] };
   /** Felder mit demselben Namen haben in der ganzen Produktion denselben Inhalt, zum Beispiel "spendenstand". */
   gemeinsam?: string;
 }
@@ -241,6 +241,8 @@ export interface ZustandNachricht {
   /** Zuletzt gezeigter Eintrag des Ablaufs. "Weiter" macht dahinter weiter. */
   ablaufPosition: string | null;
   ton: TonStand;
+  /** Hat OBS, vMix oder ein Browser die Ausgabe geöffnet? Nur dann spielt dort auch der Ton. */
+  obsOffen: boolean;
   /** "reserve": Dieser PC läuft nur mit. Seine Ausgaben bekommen keine Ebenen. */
   rolle: Rolle;
   /** Wo es weitergeht, wenn dieser PC ausfällt. null = kein zweiter PC eingerichtet. */

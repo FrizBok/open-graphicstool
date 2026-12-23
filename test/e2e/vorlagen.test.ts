@@ -210,3 +210,21 @@ test('ganze Produktion als ZIP sichern und wieder einlesen', async () => {
   await bis(async () => ((await (await fetch(server.url + '/api/produktionen')).json()) as unknown[]).length === 2 || (await ui.locator('.ergebnis').count()) > 0);
   await ui.locator('.ergebnis').waitFor();
 });
+
+test('mitgelieferte Vorlagen sind fertig ausgeblendet, bevor das Programm sie wegnimmt', async () => {
+  const seite = await (await kontext()).newPage();
+  for (const name of ['bauchbinde', 'spielstand', 'vollbild-titel']) {
+    const ordner = path.join(WURZEL, 'vorlagen-beispiele', name);
+    const { ausblendDauer } = JSON.parse(await fs.readFile(path.join(ordner, 'vorlage.json'), 'utf8')) as { ausblendDauer: number };
+    await seite.goto(`${server.url}/p/Beispiel-Produktion/vorlagen/${name}/index.html`);
+    const laengste = await seite.evaluate(() => {
+      const w = window as unknown as Record<'update' | 'sofort' | 'stop', (d?: string) => void>;
+      w.update('{"name":"Anna","ueberschrift":"Titel"}');
+      w.sofort();
+      w.stop();
+      return Math.max(...document.getAnimations().map((a) => Number(a.effect!.getComputedTiming().endTime)));
+    });
+    assert.ok(laengste > 0 && laengste <= ausblendDauer, `${name}: ${laengste} ms, erlaubt ${ausblendDauer} ms`);
+  }
+  await seite.context().close();
+});

@@ -66,6 +66,7 @@ Das Programm selbst nimmt für Tests Umgebungsvariablen: `GRAFIKTOOL_DATEN` (Ord
 - Bedienen: `POST /api/maz` mit `ebene` oder `eintrag` und `aktion` (`start`, `pause`, `umschalten`, `von-vorn`, `springen` mit `sekunden` oder `plus`). Das Ende stellt der Wecker in `server.ts` fest, nicht der Browser.
 - Eine MAZ legt sich über die vorige Grafik derselben Ebene. Erst wenn ihr erstes Bild da ist (Ereignis `maz-zu-sehen`), geht die vorige weg.
 - **Ton:** `Tonregie` in `src/ausgabe/ton.ts` entscheidet für jedes Video und jeden Ton in jeder Vorlage, ob er zu hören ist. Vorlagen kümmern sich nicht darum. `GET` und `PUT /api/ton` mit `obs`, `geraet`, `ndi` und `sdi`, gespeichert unter `ton` in `einstellungen.json`.
+- Jede Ausgabeseite nennt dem Kern ihre Tonseite (`/ws?ton=obs`). `obsOffen` im Zustand sagt, ob eine Seite in OBS, vMix oder einem Browser verbunden ist. Daraus macht `tonKommtAn()` in `src/ui/helfer.ts` die Warnung in „Live“.
 - Für ein Gerät am Grafik-PC öffnet `src/main/ton.ts` ein unsichtbares Fenster mit `/ausgabe?fenster=ton`. Es spielt nur den Ton und meldet, wenn das Gerät fehlt.
 - **Ton für NDI und SDI:** `Abgriff` (`src/ausgabe/abgriff.ts`) nimmt ihn im unsichtbaren Fenster über `captureStream()` ab und reicht ihn in Stücken zu 10 ms über `ton-bruecke.ts` ins Programm. Das Fenster selbst ist stummgeschaltet. `Tonpuffer` (`src/main/tonpuffer.ts`) gleicht die Uhr des PCs an die der Karte an und hält den Ton so lange zurück, wie die Bilder in der Ausgabe warten (`Bildpuffer.wartezeit`, laufend gemessen), dazu 60 ms Vorsprung des Tons aus dem Fenster. `test/electron/versatz.ts` misst, ob Bild und Ton zusammenpassen.
 - Chromium gibt den Ton eines Videos nur an den letzten `captureStream()` weiter. Je Video und Seite darf es deshalb nur einen geben: Für NDI und SDI misst `Abgriff` die Lautstärke selbst mit.
@@ -130,6 +131,8 @@ Das Programm selbst nimmt für Tests Umgebungsvariablen: `GRAFIKTOOL_DATEN` (Ord
 | `video.tsx`, `buehne.tsx` | Video-Vorlage: Dateien verteilen, Texte im Bild verschieben |
 | `produktion.tsx` | Dialog „Produktion und Ausgabe“: links die Themen mit ihrem Stand, rechts nur das gewählte. Neue Ausgabewege bekommen eine eigene Seite. `ausgabewege.tsx` enthält Bildschirme, SDI und NDI, `zugang.tsx` den Zugriff anderer Geräte, `updates.tsx` die Updates |
 | `felder.tsx` | Eingabefelder für den Inhalt einer Grafik |
+| `formular.ts` | ordnet die Felder in Gruppen und lässt weg, was gerade nichts bewirkt. Ohne `gruppe` und `wenn` in `vorlage.json` entscheidet es nach Feldtyp und Beschriftung, denn vorhandene Produktionen behalten ihre alten Vorlagen |
+| `entwurf.ts` | Eingaben an einer vorbereiteten Grafik speichern, für „Vorbereiten“ und den Stift in „Live“ |
 | `vorschau.tsx` | Vorschaubild: lädt die echte Vorlage in einen kleinen `iframe`, füllt sie mit `update()` und stellt sie mit `sofort()` hin. Nur sichtbare Bilder sind geladen. Kleine Grafiken werden vergrößert gezeigt. |
 | `helfer.ts` | Titel und Einordnung der Grafiken, ohne DOM |
 | `dienste.ts` | was alle Ansichten gemeinsam brauchen |

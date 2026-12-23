@@ -357,7 +357,7 @@ function empfange(n: ZustandNachricht): void {
 
 let wartezeit = 500;
 function verbinden(): void {
-  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws${vorschau ? '?vorschau' : ''}`);
+  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?${vorschau ? 'vorschau' : `ton=${tonSeite()}`}`);
   verbindung = ws;
   let letzte = 0;
   let zu = false;

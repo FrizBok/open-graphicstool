@@ -5,7 +5,7 @@ import { istSchleife, mazPosition } from '../kern/maz.ts';
 import { Messer, type Werte } from '../ausgabe/messer.ts';
 import type { EbeneAusgabe, Eintrag, Felddaten, TonGeraet, TonStand } from '../kern/typen.ts';
 import { useDienste, useJetzt } from './dienste.ts';
-import { aufloesungText, dauerText, groesseText, laengeText, tonText, videoVon } from './helfer.ts';
+import { aufloesungText, dauerText, groesseText, laengeText, tonKommtAn, tonText, videoVon } from './helfer.ts';
 import { aendern, holen, loeschen, senden } from './verbindung.ts';
 
 export const MAZ_ARTEN = '.mp4,.m4v,.mov,.webm';
@@ -140,7 +140,9 @@ function useGebremst(fn: (wert: number) => void) {
 }
 
 export function MazBedienung({ ebene, eintrag }: { ebene: EbeneAusgabe; eintrag: Eintrag | undefined }) {
-  const { produktion, zustand, tu, versatz, zeigeTon } = useDienste();
+  const { produktion, zustand, ausgaben, tu, versatz, zeigeTon } = useDienste();
+  const gewaehlt = tonText(zustand.ton);
+  const hier = tonKommtAn(zustand, ausgaben);
   const jetzt = useJetzt(versatz);
   const [zieht, setZieht] = useState<number | null>(null);
   const [regler, setRegler] = useState<number | null>(null);
@@ -220,12 +222,23 @@ export function MazBedienung({ ebene, eintrag }: { ebene: EbeneAusgabe; eintrag:
             <span class="wert">{lautstaerke} %</span>
           </div>
           <Tonmeter key={ebene.instanz} quelle={ausAusgaben} leer="Kein Ton" />
-          <p class="leise klein">
-            {tonText(zustand.ton) ? `Zu hören über ${tonText(zustand.ton)}. ` : 'Der Ton ist überall aus. '}
-            <button class="textknopf" onClick={zeigeTon}>
-              Ändern
-            </button>
-          </p>
+          {hier || !gewaehlt || zustand.rolle !== 'haupt' ? (
+            <p class="leise klein">
+              {gewaehlt ? `Zu hören über ${hier || gewaehlt}. ` : 'Der Ton ist überall aus. '}
+              <button class="textknopf" onClick={zeigeTon}>
+                Ändern
+              </button>
+            </p>
+          ) : (
+            <div class="stumm" role="alert">
+              <p>
+                <b>Der Ton ist gerade nirgends zu hören.</b> {zustand.ton.obs ? 'OBS oder vMix hat die Ausgabe nicht geöffnet.' : `${gewaehlt} spielt gerade nicht.`}
+              </p>
+              <button class="knopf" onClick={zeigeTon}>
+                Tonausgang wählen
+              </button>
+            </div>
+          )}
           {zustand.ton.fehler && <p role="alert">{zustand.ton.fehler}</p>}
         </>
       )}

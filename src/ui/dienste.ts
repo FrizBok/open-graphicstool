@@ -2,7 +2,7 @@
 
 import { createContext } from 'preact';
 import { useContext, useEffect, useState } from 'preact/hooks';
-import type { Eintrag, Liste, Produktion, ZustandNachricht } from '../kern/typen.ts';
+import type { AusgabenStand, Eintrag, Liste, Produktion, ZustandNachricht } from '../kern/typen.ts';
 
 export interface Frage {
   titel: string;
@@ -13,6 +13,8 @@ export interface Frage {
 export interface Dienste {
   zustand: ZustandNachricht;
   produktion: Produktion;
+  /** Bildschirme, NDI und SDI. null, wenn das Programm keine eigenen Ausgaben hat. */
+  ausgaben: AusgabenStand | null;
   /** Wie viele Millisekunden die Uhr des Grafik-PCs vor der dieses PCs liegt. */
   versatz: number;
   /** Bilder im Medienordner. */

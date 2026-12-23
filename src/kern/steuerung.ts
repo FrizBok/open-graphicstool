@@ -3,7 +3,7 @@
 // Neue Funktion für Companion = hier ergänzen, das Modul bleibt, wie es ist. Format: docs/companion.md.
 // Reine Logik ohne Netzwerk, die Leitung zu Companion liegt in steuerleitung.ts.
 
-import { gruppeAus, gruppiert, restSekunden, dauerText, titelAusDaten, titelVon, uhrzeitIn, vorlageVon } from '../ui/helfer.ts';
+import { bedingungGilt, gruppeAus, gruppiert, restSekunden, dauerText, titelAusDaten, titelVon, uhrzeitIn, vorlageVon } from '../ui/helfer.ts';
 import { naechster } from './ablauf.ts';
 import { EingabeFehler } from './fehler.ts';
 import { istSchleife, MAZ_ID, mazPosition } from './maz.ts';
@@ -438,7 +438,7 @@ export function beschreibe(q: SteuerQuelle, programm: string, symbole: Record<st
     ...[-10, 10].map((n) => taste(`maz-springen-${n}`, 'maz', { name: `MAZ ${Math.abs(n)} Sekunden ${n < 0 ? 'zurück' : 'vor'}`, kopf: `${n < 0 ? '−' : '+'}${Math.abs(n)} Sek.`, text: '{maz_rest}', ersatz: 'MAZ', druecken: maz('springen', n) })),
 
     ...zahlen
-      .filter(({ e, f }) => f.knoepfe && (!f.wenn || String(e.daten[f.wenn.feld] ?? '') === f.wenn.wert))
+      .filter(({ e, f }) => f.knoepfe && bedingungGilt(f.wenn, e.daten))
       .flatMap(({ e, f, titel }) => {
         const schritt = f.schritt ?? 1;
         const zaehle = (wert: number): Aufruf[] => [{ befehl: 'zahl', werte: { feld: feldId(e, f), aktion: 'plus', wert } }];

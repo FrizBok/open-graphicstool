@@ -32,7 +32,7 @@ Beim ersten Start legt das Programm den Ordner **Dokumente/Offline-Grafiktool/Pr
 Das Programmfenster ist die Bedienoberfläche mit zwei Bereichen, oben in der Mitte umschaltbar.
 
 **Vorbereiten**
-- **Grafiken:** links die Liste, in der Mitte die Vorschau, rechts der Inhalt. „Neue Grafik“ legt eine aus einer Vorlage an. Eingaben speichert das Programm von selbst, auf Sendung gehen sie dadurch nicht. Ziehen ändert die Reihenfolge.
+- **Grafiken:** links die Liste, in der Mitte die Vorschau, rechts der Inhalt. „Neue Grafik“ legt eine aus einer Vorlage an. Eingaben speichert das Programm von selbst, auf Sendung gehen sie dadurch nicht. Ziehen ändert die Reihenfolge. Hat eine Grafik viele Felder, stehen sie in Gruppen zum Aufklappen, darunter in Kurzform der Inhalt. Felder, die gerade nichts bewirken, sind ausgeblendet.
 - „Im Ablauf verwenden“ (unter „Weitere Einstellungen“) legt fest, ob die Grafik zum Ablauf gehört oder jederzeit bereitsteht, zum Beispiel Sponsoren oder Spielstand.
 - **Logos:** Listen wie Sponsoren. Hochladen, sortieren, ein- und ausschalten. Änderungen gelten sofort in allen Grafiken, die die Liste zeigen, auch auf Sendung.
 - **Vorlagen:** alle Vorlagen der Produktion ansehen, mit eigenen Texten ausprobieren, neue holen. Mehr dazu unter „Neue Vorlagen holen“.
@@ -42,6 +42,8 @@ Das Programmfenster ist die Bedienoberfläche mit zwei Bereichen, oben in der Mi
 - **Übersicht:** alle Grafiken. Ein Klick blendet ein, der nächste blendet aus.
 - **Ablauf:** „Weiter“ (oder die Leertaste) blendet die letzte Grafik aus und die nächste ein. Grafiken außerhalb des Ablaufs bleiben stehen.
 - **Rechts:** das Sendebild und alles, was läuft, mit Knöpfen für Countdown und Punkte. „Ändern“ öffnet den Inhalt, wirksam wird er erst mit „Übernehmen“.
+- **Stift** neben jeder Grafik: ändert sie, ohne sie einzublenden, zum Beispiel die Zeit im Start- oder Pausenbild. Die Änderung ist sofort gespeichert, auf Sendung geht sie erst mit „Einblenden“ oder einem Klick auf die Grafik.
+- Kommt der Ton einer MAZ nirgends an, etwa weil OBS noch zu ist, steht das bei der laufenden MAZ.
 
 **Tasten im Bereich „Live“**
 
