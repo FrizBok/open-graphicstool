@@ -101,6 +101,62 @@ function ProduktionFormular({ start, knopf, onFertig, onAbbruch }: { start: { na
   );
 }
 
+/** Archivieren, Zurückholen und Löschen einer Produktion. */
+interface Verwalten {
+  onArchiv: (p: ProduktionKurz, archiviert: boolean) => void;
+  onLoeschen: (p: ProduktionKurz) => void;
+}
+
+/** Alle Produktionen außer der offenen, das Archiv darunter zugeklappt. */
+function Produktionsliste({ produktionen, onWahl, onArchiv, onLoeschen }: { produktionen: ProduktionKurz[]; onWahl: (id: string) => void } & Verwalten) {
+  const loeschen = (p: ProduktionKurz) => (
+    <button class="knopf still" aria-label={`${p.name} löschen`} onClick={() => onLoeschen(p)}>
+      Löschen
+    </button>
+  );
+  const archiv = produktionen.filter((p) => p.archiviert);
+  return (
+    <>
+      <ul class="prodliste">
+        {produktionen
+          .filter((p) => !p.archiviert)
+          .map((p) => (
+            <li key={p.id}>
+              <button class="zeigt" aria-label={`${p.name} öffnen`} onClick={() => onWahl(p.id)}>
+                <span class="n">{p.name}</span>
+                <span class="leise klein">{aufloesungText(p.aufloesung)}</span>
+                <span class="oeffnen">Öffnen</span>
+              </button>
+              <button class="knopf still" aria-label={`${p.name} archivieren`} onClick={() => onArchiv(p, true)}>
+                Archivieren
+              </button>
+              {loeschen(p)}
+            </li>
+          ))}
+      </ul>
+      {archiv.length > 0 && (
+        <details>
+          <summary>Archiv ({archiv.length})</summary>
+          <ul class="prodliste">
+            {archiv.map((p) => (
+              <li key={p.id}>
+                <span class="zeigt">
+                  <span class="n">{p.name}</span>
+                  <span class="leise klein">{aufloesungText(p.aufloesung)}</span>
+                </span>
+                <button class="knopf still" aria-label={`${p.name} zurückholen`} onClick={() => onArchiv(p, false)}>
+                  Zurückholen
+                </button>
+                {loeschen(p)}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </>
+  );
+}
+
 function AdresseZeile({ name, url, onKopieren, children }: { name: string; url: string; onKopieren: (url: string) => void; children?: ComponentChildren }) {
   return (
     <div class="adresse">
@@ -179,6 +235,8 @@ export function ProduktionDialog({
   onAnlegen,
   onAendern,
   onNeuEinlesen,
+  onArchiv,
+  onLoeschen,
   onOrdner,
   onKopieren,
   onZu,
@@ -205,7 +263,7 @@ export function ProduktionDialog({
   onKopieren: (url: string) => void;
   onZu: () => void;
   tu: (fn: () => Promise<unknown>) => Promise<boolean>;
-}) {
+} & Verwalten) {
   const [neu, setNeu] = useState(false);
   const [aendert, setAendert] = useState(false);
   const [zugriff, setZugriff] = useState<ZugriffEinstellung | null>(null);
@@ -222,11 +280,21 @@ export function ProduktionDialog({
     if (amGrafikPc) void tu(async () => setZugriff(await holen<ZugriffEinstellung>('/api/zugriff')));
   }, [amGrafikPc]);
 
+  const andere = produktionen.filter((p) => p.id !== produktion?.id);
+  const liste = <Produktionsliste produktionen={andere} onWahl={(id) => void onWahl(id)} onArchiv={onArchiv} onLoeschen={onLoeschen} />;
+
   if (anlegen) {
     return (
-      <Dialog titel="Neue Produktion" zu="Abbrechen" schmal onZu={produktion ? () => setNeu(false) : onZu}>
+      <Dialog titel="Neue Produktion" zu="Abbrechen" schmal={!!produktion || !andere.length} onZu={produktion ? () => setNeu(false) : onZu}>
         <p class="leise">Eine Produktion ist ein eigener Satz aus Grafiken, Logos und Vorlagen für eine Veranstaltung. Drei Beispielvorlagen sind von Anfang an dabei.</p>
         <ProduktionFormular knopf="Anlegen" start={{ name: '', aufloesung: produktion?.aufloesung ?? STANDARD_AUFLOESUNG }} onFertig={onAnlegen} />
+        {/* Ohne offene Produktion gibt es keine andere Stelle, an der sich eine vorhandene öffnen lässt. */}
+        {!produktion && andere.length > 0 && (
+          <section class="vorhanden">
+            <h3>Vorhandene Produktionen</h3>
+            {liste}
+          </section>
+        )}
       </Dialog>
     );
   }
@@ -246,7 +314,6 @@ export function ProduktionDialog({
     updates: updates && updateStand(updates),
   };
   const offen: Seite = stand[seite] ? seite : stand.produktion ? 'produktion' : 'notfall';
-  const andere = produktionen.filter((p) => p.id !== produktion?.id);
 
   const inhalt: Record<Seite, () => ComponentChildren> = {
     produktion: () => (
@@ -280,7 +347,14 @@ export function ProduktionDialog({
               <button class="knopf" title="Nach Änderungen an Dateien im Ordner der Produktion" onClick={onNeuEinlesen}>
                 Vorlagen neu einlesen
               </button>
+              <button class="knopf" aria-label={`${produktion!.name} archivieren`} disabled={aufSendung} onClick={() => onArchiv(produktion!, true)}>
+                Archivieren
+              </button>
+              <button class="knopf" aria-label={`${produktion!.name} löschen`} disabled={aufSendung} onClick={() => onLoeschen(produktion!)}>
+                Löschen
+              </button>
             </div>
+            {aufSendung && <p class="leise klein">Solange etwas auf Sendung ist, lässt sich diese Produktion nicht archivieren oder löschen.</p>}
           </>
         )}
         <section>
@@ -291,15 +365,7 @@ export function ProduktionDialog({
             </button>
           </header>
           {andere.length ? (
-            <div class="prodliste">
-              {andere.map((p) => (
-                <button key={p.id} aria-label={`${p.name} öffnen`} onClick={() => void onWahl(p.id)}>
-                  <span class="n">{p.name}</span>
-                  <span class="leise klein">{aufloesungText(p.aufloesung)}</span>
-                  <span class="oeffnen">Öffnen</span>
-                </button>
-              ))}
-            </div>
+            liste
           ) : (
             <p class="leise">Für jede Veranstaltung kannst du eine eigene Produktion anlegen.</p>
           )}

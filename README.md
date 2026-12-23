@@ -73,6 +73,12 @@ Meldet das Tool Fehler oder Hinweise, kopiert „Für Claude kopieren“ sie so,
 
 **Produktion sichern:** auf den Namen der Produktion klicken → **Als ZIP sichern**. Die Datei lässt sich auf einem anderen PC importieren.
 
+**Produktion archivieren oder löschen:** auf den Namen der Produktion klicken. Dort stehen „Archivieren“ und „Löschen“ für die offene Produktion und in der Liste darunter für alle anderen.
+- **Archivieren** räumt nur die Liste auf, auch in Companion. Die Dateien bleiben, wo sie sind. Unter **Archiv** holst du die Produktion mit einem Klick zurück.
+- **Löschen** legt den ganzen Ordner der Produktion in den Papierkorb des Grafik-PCs. Von dort lässt er sich wiederherstellen.
+- Ist von der offenen Produktion etwas auf Sendung, geht beides erst nach dem Ausblenden.
+- Ein Notfall-PC zieht beides nach.
+
 ## MAZen: fertige Videos mit Ton
 
 1. Video ins Fenster ziehen, oder **Neue Grafik → MAZ** und dort hochladen. Es wird in die Produktion kopiert und darf beliebig groß sein.

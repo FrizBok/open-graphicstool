@@ -348,9 +348,13 @@ label.knopf[aria-disabled='true'] { opacity: 0.45; cursor: default; }
 .thema section h3 { margin: 0; }
 .thema .fuss { margin-top: auto; }
 .knopfreihe { display: flex; flex-wrap: wrap; gap: 8px; }
-.prodliste { margin: 0 -12px; }
-.prodliste button { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 24px; align-items: center; width: 100%; padding: 12px; border-radius: 6px; }
-.prodliste button:hover { background: var(--hoch); }
+.prodliste { margin: 0 -12px; padding: 0; list-style: none; }
+.prodliste li { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; padding-right: 4px; }
+.prodliste li:hover { background: var(--hoch); border-radius: 6px; }
+.prodliste .knopf { flex: none; }
+.prodliste .zeigt { flex: 1 1 320px; min-width: 0; display: flex; gap: 24px; align-items: center; padding: 12px; border-radius: 6px; }
+.prodliste .n { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.vorhanden { margin-top: 32px; }
 .oeffnen { font-weight: 550; }
 .schritte { margin: 0; padding: 0 0 0 22px; display: grid; gap: 20px; }
 .schritte li { padding-left: 6px; }

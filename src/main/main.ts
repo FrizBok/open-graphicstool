@@ -72,6 +72,7 @@ async function starten(): Promise<void> {
         app.quit();
       }),
       ordnerOeffnen: (p) => void shell.openPath(p),
+      papierkorb: (p) => shell.trashItem(p),
       port,
       host: '0.0.0.0',
       version: app.getVersion(),

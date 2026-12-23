@@ -23,6 +23,8 @@ export interface FernDatei {
 /** Der Weg zum Haupt-PC. */
 export interface KopieQuelle {
   produktionen(abbruch: AbortSignal): Promise<string[]>;
+  /** Produktionen, die dort gelöscht wurden. */
+  geloescht(abbruch: AbortSignal): Promise<string[]>;
   dateien(produktion: string, abbruch: AbortSignal): Promise<FernDatei[]>;
   lade(produktion: string, pfad: string, abbruch: AbortSignal): Promise<Readable>;
 }
@@ -196,6 +198,9 @@ export class Kopie {
           this.#allesFaellig = false;
           this.#letzteRunde = performance.now();
           this.#runde = (await this.#quelle.produktionen(this.#abbruch.signal)).filter((id) => gueltigeKennung(id) && id !== this.#aktiv);
+          for (const id of await this.#quelle.geloescht(this.#abbruch.signal)) {
+            if (gueltigeKennung(id) && id !== this.#aktiv && !this.#runde.includes(id)) await this.#raeumeWeg(id);
+          }
           if (!this.#runde.length) this.#geprueft = true;
         } else break;
       }
@@ -297,6 +302,20 @@ export class Kopie {
       if (verzeichnisNeu) await this.#speichereVerzeichnis(id).catch(() => {});
       if (geaendert && !this.#aus) await this.#fertig(id);
     }
+  }
+
+  /** Diese Produktion wurde auf dem Haupt-PC gelöscht. Weg kommt nur, was von dort kopiert und hier nicht geändert wurde. */
+  async #raeumeWeg(id: string): Promise<void> {
+    const ordner = path.join(this.#ordner, id);
+    if (!(await statOder(path.join(ordner, VERZEICHNIS)))) return;
+    // Auf dem Haupt-PC gibt es keine Dateien mehr, also verschwinden hier alle Kopien.
+    await this.#vergleiche(id);
+    if (Object.keys(await this.#verzeichnis(id)).length) return;
+    await fs.rm(path.join(ordner, VERZEICHNIS), { force: true });
+    this.#verzeichnisse.delete(id);
+    // Leere Ordner wie "medien" werden nicht kopiert, können aber hier entstanden sein.
+    for (const e of await fs.readdir(ordner, { withFileTypes: true })) if (e.isDirectory()) await fs.rmdir(path.join(ordner, e.name)).catch(() => {});
+    await fs.rmdir(ordner).catch(() => {});
   }
 
   /** Pfad auf diesem PC, null bei allem, was aus dem Ordner hinausführen würde. */

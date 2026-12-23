@@ -1,5 +1,6 @@
 // Produktionen als Ordner auf der Festplatte.
 
+import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { pruefeAblauf } from './ablauf.ts';
@@ -173,6 +174,7 @@ export class Produktionen {
     const fehler: string[] = [];
     let name = id;
     let aufloesung: Aufloesung = { ...STANDARD_AUFLOESUNG };
+    let archiviert = false;
     let text: string | null = null;
     try {
       text = await fs.readFile(this.pfad(id, PRODUKTION_DATEI), 'utf8');
@@ -185,6 +187,7 @@ export class Produktionen {
       else if (typeof wert === 'object' && wert !== null && !Array.isArray(wert)) {
         const w = wert as Record<string, unknown>;
         if (typeof w.name === 'string' && w.name.trim()) name = w.name.trim();
+        archiviert = w.archiviert === true;
         if (w.aufloesung !== undefined) {
           const f: string[] = [];
           const a = pruefeAufloesung(w.aufloesung, '"aufloesung"', f);
@@ -193,7 +196,7 @@ export class Produktionen {
         }
       } else fehler.push(`${PRODUKTION_DATEI} muss ein JSON-Objekt sein.`);
     }
-    return { id, name, aufloesung, fehler };
+    return { id, name, aufloesung, archiviert, fehler };
   }
 
   async lade(id: string): Promise<Produktion> {
@@ -336,8 +339,8 @@ export class Produktionen {
     return id;
   }
 
-  /** Ändert Name oder Auflösung. Andere Einträge in produktion.json bleiben erhalten. */
-  async aendern(id: string, aenderung: { name?: unknown; aufloesung?: unknown }): Promise<void> {
+  /** Ändert Name oder Auflösung, legt ins Archiv oder holt zurück. Andere Einträge in produktion.json bleiben erhalten. */
+  async aendern(id: string, aenderung: { name?: unknown; aufloesung?: unknown; archiviert?: boolean }): Promise<void> {
     if (!(await this.existiert(id))) throw new EingabeFehler(`Die Produktion "${id}" gibt es nicht.`);
     const datei = this.pfad(id, PRODUKTION_DATEI);
     const { wert } = leseJson(await fs.readFile(datei, 'utf8'), PRODUKTION_DATEI);
@@ -354,7 +357,40 @@ export class Produktionen {
       if (!a) throw new EingabeFehler(f.join(' '));
       inhalt.aufloesung = a;
     }
+    if (aenderung.archiviert === true) inhalt.archiviert = true;
+    else if (aenderung.archiviert === false) delete inhalt.archiviert;
     if (typeof inhalt.name !== 'string') inhalt.name = id;
     await schreibeSicher(datei, JSON.stringify(inhalt, null, 2) + '\n');
+  }
+
+  /** Nimmt eine Produktion mit allen Dateien weg. Mit `papierkorb` landet ihr Ordner dort, sonst ist er endgültig gelöscht. */
+  async loesche(id: string, papierkorb?: (pfad: string) => Promise<void>): Promise<void> {
+    if (!(await this.existiert(id))) throw new EingabeFehler(`Die Produktion "${id}" gibt es nicht.`);
+    const ordner = this.pfad(id);
+    if (papierkorb) {
+      // Unter Windows kann eine Vorschau, die gerade zugeht, noch einen Moment lang eine Datei festhalten.
+      for (let versuch = 1; ; versuch++) {
+        try {
+          await papierkorb(ordner);
+          return;
+        } catch (e) {
+          if (versuch < 5) {
+            await new Promise((ok) => setTimeout(ok, 500));
+            continue;
+          }
+          console.error('Produktion konnte nicht in den Papierkorb gelegt werden:', e);
+          throw new EingabeFehler('Die Produktion ließ sich nicht in den Papierkorb legen. Vielleicht benutzt ein anderes Programm gerade eine ihrer Dateien. Sonst kannst du ihren Ordner auch selbst löschen.');
+        }
+      }
+    }
+    // Erst beiseite, dann löschen: Hält Windows eine Datei fest, bleibt keine halbe Produktion übrig.
+    const beiseite = path.join(this.ordner, `.geloescht-${randomUUID()}`);
+    try {
+      await verschiebe(ordner, beiseite, ORDNER_GEDULD);
+    } catch (e) {
+      console.error('Produktion konnte nicht gelöscht werden:', e);
+      throw new EingabeFehler('Die Produktion ließ sich nicht löschen. Vielleicht benutzt ein anderes Programm gerade eine ihrer Dateien.');
+    }
+    await fs.rm(beiseite, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 }

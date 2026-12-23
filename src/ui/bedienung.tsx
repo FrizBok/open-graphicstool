@@ -13,7 +13,7 @@ import { Live, type Sicht } from './live.tsx';
 import { ListenAuswahl, LogoListe } from './logos.tsx';
 import { BeideSenden, Mitlaufen } from './notfall.tsx';
 import { ProduktionDialog, type Seite } from './produktion.tsx';
-import { aendern, holen, kopieren, ladeHoch, ladeHochMitStand, liveVerbindung, senden } from './verbindung.ts';
+import { aendern, holen, kopieren, ladeHoch, ladeHochMitStand, liveVerbindung, loeschen, senden } from './verbindung.ts';
 import { Sperre } from './zugang.tsx';
 import { Bearbeiten, GrafikListe } from './vorbereiten.tsx';
 import { Einrichten } from './einrichten.tsx';
@@ -602,6 +602,24 @@ function App({ pruefeZugang }: { pruefeZugang: () => Promise<void> }) {
             await aendern(`/api/produktionen/${encodeURIComponent(produktion.id)}`, { name, aufloesung });
             await ladeProduktionen();
             melde('Gespeichert.', 'info');
+          }}
+          onArchiv={(p, archiviert) =>
+            void tu(async () => {
+              await aendern(`/api/produktionen/${encodeURIComponent(p.id)}`, { archiviert });
+              await ladeProduktionen();
+              melde(archiviert ? `„${p.name}“ liegt jetzt im Archiv.` : `„${p.name}“ ist wieder in der Liste.`, 'info');
+            })
+          }
+          onLoeschen={async (p) => {
+            const text = info?.papierkorb
+              ? 'Alle Grafiken, Vorlagen, Bilder und Videos dieser Produktion kommen in den Papierkorb des Grafik-PCs.'
+              : 'Alle Grafiken, Vorlagen, Bilder und Videos dieser Produktion werden gelöscht. Das lässt sich nicht rückgängig machen.';
+            if (!(await fragen({ titel: `Produktion „${p.name}“ löschen?`, text, ja: 'Löschen' }))) return;
+            await tu(async () => {
+              await loeschen(`/api/produktionen/${encodeURIComponent(p.id)}`);
+              await ladeProduktionen();
+              melde(`„${p.name}“ ist gelöscht.`, 'info');
+            });
           }}
           onNeuEinlesen={() =>
             void tu(async () => {
