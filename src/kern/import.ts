@@ -68,6 +68,7 @@ async function existiert(p: string): Promise<boolean> {
 const PRODUKTIONS_TEILE = [VORLAGEN_ORDNER, MEDIEN_ORDNER, LISTEN_ORDNER];
 
 async function importiereProduktion(produktionen: Produktionen, dateien: ZipDatei[], wurzel: string, dateiname: string): Promise<{ id: string; name: string }> {
+  await produktionen.bereitstellen();
   const vorlaeufig = path.join(produktionen.ordner, `.import-${randomUUID()}`);
   try {
     await entpackeNach(vorlaeufig, dateien, wurzel, (rel) => rel === PRODUKTION_DATEI || rel === ABLAUF_DATEI || PRODUKTIONS_TEILE.some((t) => rel.startsWith(t + '/')));
@@ -84,9 +85,7 @@ async function importiereProduktion(produktionen: Produktionen, dateien: ZipDate
     const namen = new Set((await produktionen.liste()).map((p) => p.name));
     let name = grundname;
     for (let i = 2; namen.has(name); i++) name = `${grundname} (${i})`;
-    const basis = ordnerName(name);
-    let id = basis;
-    for (let i = 2; await existiert(path.join(produktionen.ordner, id)); i++) id = `${basis}-${i}`;
+    const id = await produktionen.freieKennung(name);
 
     await fs.writeFile(datei, JSON.stringify({ ...inhalt, name }, null, 2) + '\n');
     await verschiebe(vorlaeufig, path.join(produktionen.ordner, id), ORDNER_GEDULD);
@@ -96,7 +95,75 @@ async function importiereProduktion(produktionen: Produktionen, dateien: ZipDate
   }
 }
 
-export async function importiereZip(produktionen: Produktionen, zip: Buffer, opt: { dateiname: string; produktion: string | null; ersetzen: boolean }): Promise<ImportErgebnis> {
+/**
+ * Legt Vorlagen an oder ersetzt sie. Erst entsteht alles in einem Ordner daneben, dann wird getauscht: Geht dabei etwas
+ * schief, bleiben die vorhandenen Vorlagen unberührt. Ersetzte landen in `ablage`, ohne `ablage` sind sie weg.
+ */
+async function tauscheEin<T extends { id: string }>(produktionen: Produktionen, produktion: string, ziele: T[], fuelle: (z: T, ordner: string) => Promise<unknown>, ablage?: string): Promise<void> {
+  const ordner = produktionen.pfad(produktion, VORLAGEN_ORDNER);
+  const vorlaeufig = produktionen.neben(produktion, `.import-${randomUUID()}`);
+  const alte = ablage ?? path.join(vorlaeufig, 'alt');
+  try {
+    for (const z of ziele) await fuelle(z, path.join(vorlaeufig, 'neu', z.id));
+    await fs.mkdir(alte, { recursive: true });
+    await fs.mkdir(ordner, { recursive: true });
+    for (const z of ziele) {
+      const ziel = path.join(ordner, z.id);
+      const alt = path.join(alte, z.id);
+      const gabEs = await existiert(ziel);
+      if (gabEs) await verschiebe(ziel, alt, ORDNER_GEDULD);
+      try {
+        await verschiebe(path.join(vorlaeufig, 'neu', z.id), ziel, ORDNER_GEDULD);
+      } catch (e) {
+        if (gabEs) await verschiebe(alt, ziel, ORDNER_GEDULD);
+        throw e;
+      }
+    }
+  } finally {
+    await weg(vorlaeufig);
+  }
+}
+
+/** Tauscht Vorlagen mit dem Stand, der in `ablage` liegt. Fehlt eine auf einer Seite, wechselt nur die andere. Zweimal getauscht ist alles wie vorher. */
+export async function tauscheVorlagen(produktionen: Produktionen, produktion: string, ids: string[], ablage: string): Promise<void> {
+  for (const id of ids) {
+    const da = produktionen.pfad(produktion, VORLAGEN_ORDNER, id);
+    const dort = path.join(ablage, id);
+    const zwischen = path.join(ablage, `.${randomUUID()}`);
+    const gabEs = await existiert(da);
+    if (gabEs) await verschiebe(da, zwischen, ORDNER_GEDULD);
+    try {
+      if (await existiert(dort)) await verschiebe(dort, da, ORDNER_GEDULD);
+    } catch (e) {
+      if (gabEs) await verschiebe(zwischen, da, ORDNER_GEDULD);
+      throw e;
+    }
+    if (gabEs) await verschiebe(zwischen, dort, ORDNER_GEDULD);
+  }
+}
+
+/** Kopiert Vorlagen aus einer anderen Produktion, dazu die Bilder, die ihre Beispiele zeigen. Vorhandene Bilder bleiben. */
+export async function uebernehmeVorlagen(produktionen: Produktionen, von: string, nach: string, ids: string[], opt: { ersetzen: boolean; ablage?: string }): Promise<ImportErgebnis> {
+  const quelle = await produktionen.vorlagen(von);
+  const gewaehlt = ids.map((id) => quelle.find((v) => v.id === id && gueltigeKennung(id)));
+  if (!gewaehlt.length || gewaehlt.some((v) => !v)) throw new EingabeFehler('Diese Vorlage gibt es in der anderen Produktion nicht mehr.');
+  const vorhanden: string[] = [];
+  for (const v of gewaehlt) if (await existiert(produktionen.pfad(nach, VORLAGEN_ORDNER, v!.id))) vorhanden.push(v!.vorlage?.name ?? v!.id);
+  if (vorhanden.length && !opt.ersetzen) throw new KonfliktFehler(vorhanden);
+  await tauscheEin(produktionen, nach, gewaehlt.map((v) => ({ id: v!.id })), (z, ordner) => kopiereOrdner(produktionen.pfad(von, VORLAGEN_ORDNER, z.id), ordner), opt.ablage);
+
+  const medien = await produktionen.medien(von);
+  for (const f of gewaehlt.flatMap((v) => v!.vorlage?.felder ?? [])) {
+    if (f.typ !== 'bild' || typeof f.beispiel !== 'string' || !medien.includes(f.beispiel)) continue;
+    const ziel = produktionen.pfad(nach, MEDIEN_ORDNER, ...f.beispiel.split('/'));
+    if (await existiert(ziel)) continue;
+    await fs.mkdir(path.dirname(ziel), { recursive: true });
+    await fs.copyFile(produktionen.pfad(von, MEDIEN_ORDNER, ...f.beispiel.split('/')), ziel);
+  }
+  return { art: 'vorlagen', vorlagen: ids };
+}
+
+export async function importiereZip(produktionen: Produktionen, zip: Buffer, opt: { dateiname: string; produktion: string | null; ersetzen: boolean; ablage?: string }): Promise<ImportErgebnis> {
   const dateien = leseZip(zip);
   const dateiname = opt.dateiname.replace(/\.zip$/i, '');
 
@@ -123,27 +190,7 @@ export async function importiereZip(produktionen: Produktionen, zip: Buffer, opt
   for (const z of ziele) if (await existiert(path.join(ordner, z.id))) vorhanden.push(z.id);
   if (vorhanden.length && !opt.ersetzen) throw new KonfliktFehler(vorhanden);
 
-  // Erst alles entpacken, dann austauschen: Eine beschädigte ZIP-Datei lässt die vorhandenen Vorlagen unberührt.
-  const vorlaeufig = path.join(produktionen.ordner, `.import-${randomUUID()}`);
-  try {
-    for (const z of ziele) await entpackeNach(path.join(vorlaeufig, 'neu', z.id), dateien, z.wurzel, () => true);
-    await fs.mkdir(path.join(vorlaeufig, 'alt'), { recursive: true });
-    await fs.mkdir(ordner, { recursive: true });
-    for (const z of ziele) {
-      const ziel = path.join(ordner, z.id);
-      const alt = path.join(vorlaeufig, 'alt', z.id);
-      const gabEs = await existiert(ziel);
-      if (gabEs) await verschiebe(ziel, alt, ORDNER_GEDULD);
-      try {
-        await verschiebe(path.join(vorlaeufig, 'neu', z.id), ziel, ORDNER_GEDULD);
-      } catch (e) {
-        if (gabEs) await verschiebe(alt, ziel, ORDNER_GEDULD);
-        throw e;
-      }
-    }
-  } finally {
-    await weg(vorlaeufig);
-  }
+  await tauscheEin(produktionen, opt.produktion, ziele, (z, ordner) => entpackeNach(ordner, dateien, z.wurzel, () => true), opt.ablage);
   return { art: 'vorlagen', vorlagen: ziele.map((z) => z.id) };
 }
 
@@ -190,7 +237,7 @@ async function ergaenzeSchrift(ordner: string, html: string, schrift: string | u
 }
 
 /** Übernimmt eine Vorlage, die als ein Text kommt, zum Beispiel eine Antwort aus dem Claude-Chat oder eine einzelne HTML-Datei. */
-export async function importiereText(produktionen: Produktionen, text: string, opt: { name: string; produktion: string; ersetzen: boolean; schrift?: string }): Promise<ImportErgebnis> {
+export async function importiereText(produktionen: Produktionen, text: string, opt: { name: string; produktion: string; ersetzen: boolean; schrift?: string; ablage?: string }): Promise<ImportErgebnis> {
   const { html, beschreibung } = zerlegeText(text);
   const ordner = produktionen.pfad(opt.produktion, VORLAGEN_ORDNER);
   await fs.mkdir(ordner, { recursive: true });
@@ -213,6 +260,7 @@ export async function importiereText(produktionen: Produktionen, text: string, o
   if (gleich && !opt.ersetzen) throw new KonfliktFehler([gleich.vorlage?.name ?? gleich.id]);
   const id = gleich?.id ?? (await freieKennung(ordner, name));
   const ziel = path.join(ordner, id);
+  if (gleich && opt.ablage) await kopiereOrdner(ziel, path.join(opt.ablage, id));
   await fs.mkdir(ziel, { recursive: true });
   // Schriften und Bilder im Ordner bleiben liegen. Die Beschreibung kommt zuletzt, damit nie eine halbe Vorlage gilt.
   await ergaenzeSchrift(ziel, html, opt.schrift);
@@ -248,7 +296,7 @@ async function importiereSeite(produktionen: Produktionen, produktion: string, d
   await fs.mkdir(ordner, { recursive: true });
   const wurzel = elternOrdner(seite.pfad);
   const id = await freieKennung(ordner, wurzel.split('/').at(-1) || name);
-  const vorlaeufig = path.join(produktionen.ordner, `.import-${randomUUID()}`);
+  const vorlaeufig = produktionen.neben(produktion, `.import-${randomUUID()}`);
   try {
     await entpackeNach(vorlaeufig, dateien, wurzel, () => true);
     const alt = path.join(vorlaeufig, seite.pfad.split('/').at(-1)!);
@@ -271,24 +319,29 @@ export async function neueVideoVorlage(produktionen: Produktionen, produktion: s
 }
 
 /** Schreibt Beschreibung und Seite einer vorhandenen Vorlage. Geprüft wird vorher, eine fehlerhafte kommt nicht auf die Platte. */
-export async function speichereVorlage(produktionen: Produktionen, produktion: string, id: string, beschreibung: unknown, html: unknown): Promise<void> {
+export async function speichereVorlage(produktionen: Produktionen, produktion: string, id: string, beschreibung: unknown, html: unknown, ablage?: string): Promise<void> {
   const ordner = produktionen.pfad(produktion, VORLAGEN_ORDNER, id);
   if (!(await existiert(path.join(ordner, VORLAGE_HTML)))) throw new EingabeFehler('Diese Vorlage gibt es nicht mehr.');
   const { vorlage, fehler } = pruefeVorlage(beschreibung);
   if (!vorlage) throw new VorlagenFehler(fehler);
+  if (html !== undefined && (typeof html !== 'string' || !/<\/html>\s*$/i.test(html))) throw new EingabeFehler('Die HTML-Seite ist nicht vollständig.');
+  if (ablage) await kopiereOrdner(ordner, path.join(ablage, id));
   if (html !== undefined) {
-    if (typeof html !== 'string' || !/<\/html>\s*$/i.test(html)) throw new EingabeFehler('Die HTML-Seite ist nicht vollständig.');
-    await schreibeSicher(path.join(ordner, VORLAGE_HTML), html);
+    await schreibeSicher(path.join(ordner, VORLAGE_HTML), html as string);
   }
   await schreibeSicher(path.join(ordner, VORLAGE_DATEI), JSON.stringify(beschreibung, null, 2) + '\n');
 }
 
-/** Nimmt eine Vorlage samt Dateien weg. */
-export async function loescheVorlage(produktionen: Produktionen, produktion: string, id: string): Promise<void> {
+/** Nimmt eine Vorlage samt Dateien weg. Mit `ablage` liegt sie danach dort. */
+export async function loescheVorlage(produktionen: Produktionen, produktion: string, id: string, ablage?: string): Promise<void> {
   const ordner = produktionen.pfad(produktion, VORLAGEN_ORDNER, id);
   if (!(await existiert(ordner))) throw new EingabeFehler('Diese Vorlage gibt es nicht mehr.');
+  if (ablage) {
+    await fs.mkdir(ablage, { recursive: true });
+    return verschiebe(ordner, path.join(ablage, id), ORDNER_GEDULD);
+  }
   // Erst beiseite, dann löschen: Hält Windows eine Datei fest, bleibt keine halbe Vorlage übrig.
-  const beiseite = path.join(produktionen.ordner, `.geloescht-${randomUUID()}`);
+  const beiseite = produktionen.neben(produktion, `.geloescht-${randomUUID()}`);
   await verschiebe(ordner, beiseite, ORDNER_GEDULD);
   await weg(beiseite);
 }

@@ -92,7 +92,7 @@ test('zeigen, aktualisieren, weiter, ausblenden über die API', async () => {
   assert.deepEqual(z.ebenen.map((e) => e.ebene), [2, 5]);
   const bb = z.ebenen[0]!;
   assert.equal(bb.url, '/p/Beispiel-Produktion/vorlagen/bauchbinde/index.html');
-  assert.equal(bb.ausblendDauer, 500);
+  assert.equal(bb.ausblendDauer, 750);
   assert.deepEqual(bb.daten, { bezeichnung: '', name: 'Anna', funktion: 'Ärztin', ausrichtung: 'links', akzent: '#2fd4ec' });
   assert.equal(z.ebenen[1]!.daten.heimPunkte, 3);
 

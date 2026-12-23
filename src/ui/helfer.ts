@@ -1,7 +1,8 @@
 // Namen und Einordnung der Grafiken, so wie die Bedienoberfläche sie zeigt. Ohne Netzwerk und ohne DOM.
 
 import { MAZ_ID, MAZ_VORLAGE, vorlageVon } from '../kern/maz.ts';
-import type { Aufloesung, Eintrag, Feld, Felddaten, Feldwert, Produktion, TonStand, Uhrwert, VideoInfo, Vorlage } from '../kern/typen.ts';
+import { spotFeld } from '../kern/spots.ts';
+import type { Aufloesung, AusgabenStand, Eintrag, Feld, Felddaten, Feldwert, Produktion, TonStand, Uhrwert, VideoInfo, Vorlage, ZustandNachricht } from '../kern/typen.ts';
 
 export { vorlageVon };
 
@@ -30,6 +31,14 @@ export function artVon(e: Eintrag, vorlage: Vorlage | null): string {
 
 /** Das Video einer MAZ, null bei allen anderen Grafiken und wenn die Datei fehlt. */
 export const videoVon = (p: Produktion, e: Pick<Eintrag, 'vorlage' | 'daten'>): VideoInfo | null => (e.vorlage === MAZ_ID && p.videos.find((v) => v.pfad === e.daten.video)) || null;
+
+/** Spielt eine Grafik diese Liste nacheinander ab? Dann gehören auch Videos hinein. */
+export const spieltVideos = (p: Produktion, liste: string): boolean =>
+  !!p.listen.find((l) => l.id === liste)?.eintraege.some((x) => x.video) ||
+  p.vorlagen.some((v) => {
+    const f = spotFeld(v.vorlage);
+    return !!f && (f.beispiel === liste || p.eintraege.some((e) => e.vorlage === v.id && e.daten[f.id] === liste));
+  });
 
 /** Wie artVon, bei einer MAZ mit der Länge. */
 export function unterzeile(e: Eintrag, p: Produktion): string {
@@ -69,6 +78,9 @@ export function passtZurSuche(e: Eintrag, p: Produktion, suche: string): boolean
   return texte.join(' ').toLowerCase().includes(s);
 }
 
+/** Gilt "wenn" aus der Vorlage gerade? Ohne Angabe immer. */
+export const bedingungGilt = (wenn: Feld['wenn'], daten: Felddaten): boolean => !wenn || [wenn.wert].flat().includes(String(daten[wenn.feld] ?? ''));
+
 /** Zahlen kommen aus dem Formular als Text. Ein leeres Feld bekommt im Kern den Standardwert. */
 export function formularwerte(felder: Feld[], daten: Felddaten): Felddaten {
   const neu = { ...daten };
@@ -80,15 +92,18 @@ export function formularwerte(felder: Feld[], daten: Felddaten): Felddaten {
   return neu;
 }
 
+/** Countdown, Spieluhr oder Darts. Alle drei ändern sich nur über eigene Befehle, nie mit dem Formular. */
+export const istUhrfeld = (f: Feld) => f.typ === 'uhr' || f.typ === 'spieluhr' || f.typ === 'darts';
+
 /** Gleicher Inhalt? Uhren zählen nicht mit, sie wirken immer sofort. */
 export function gleicherInhalt(felder: Feld[], a: Felddaten, b: Felddaten): boolean {
   const text = (w: Feldwert | undefined) => String(w ?? '');
-  return felder.every((f) => f.typ === 'uhr' || text(a[f.id]) === text(b[f.id]));
+  return felder.every((f) => istUhrfeld(f) || text(a[f.id]) === text(b[f.id]));
 }
 
 /** Werte, mit denen eine neue Grafik anfängt. Uhren setzt der Kern selbst. */
 export function startwerte(vorlage: Vorlage): Felddaten {
-  return Object.fromEntries(vorlage.felder.filter((f) => f.typ !== 'uhr').map((f) => [f.id, f.beispiel]));
+  return Object.fromEntries(vorlage.felder.filter((f) => !istUhrfeld(f)).map((f) => [f.id, f.beispiel]));
 }
 
 /** Sponsorenecke und Spielstand laufen neben dem Ablauf her, alles andere gehört hinein. */
@@ -120,7 +135,20 @@ export const restSekunden = (u: Uhrwert, jetzt: number) => (u.ziel === null ? u.
 /** Dateigröße als "340 MB" oder "1,2 GB". */
 export const groesseText = (bytes: number) => (bytes < 1e9 ? `${Math.max(1, Math.round(bytes / 1e6))} MB` : `${(bytes / 1e9).toLocaleString('de-DE', { maximumFractionDigits: 1 })} GB`);
 
-/** Wo der Ton der Videos gerade zu hören ist, leer = nirgends. */
+/** Wo der Ton der Videos in diesem Moment wirklich ankommt. Leer = nirgends, auch wenn ein Weg gewählt ist. */
+export const tonKommtAn = (z: Pick<ZustandNachricht, 'ton' | 'obsOffen'>, a: Pick<AusgabenStand, 'ndi' | 'sdi'> | null): string =>
+  tonText({
+    ...z.ton,
+    obs: z.ton.obs && z.obsOffen,
+    geraet: z.ton.fehler ? null : z.ton.geraet,
+    ndi: z.ton.ndi && !!a?.ndi.an && !a.ndi.fehler,
+    sdi: z.ton.sdi && !!a?.sdi.laeuft && !a.sdi.fehler,
+  });
+
+/** Wo der Ton der Videos zu hören sein soll, leer = nirgends. */
 export const tonText = (t: TonStand) => [t.obs && 'OBS und vMix', t.ndi && 'NDI', t.sdi && 'SDI', t.geraet?.name].filter(Boolean).join(', ');
+
+export const MAZ_ARTEN = '.mp4,.m4v,.mov,.webm';
+export const istVideo = (d: File) => MAZ_ARTEN.split(',').some((a) => d.name.toLowerCase().endsWith(a));
 
 export const dateiStamm = (name: string) => name.replace(/\.[^.]+$/, '');

@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "name": "Zwischenstand",
+  "beschreibung": "Ganzes Bild mit dem Stand, zum Beispiel in der Pause.",
+  "ebene": 3,
+  "aufloesung": { "breite": 1920, "hoehe": 1080 },
+  "ausblendDauer": 800,
+  "felder": [
+    {"id": "titel", "typ": "text", "label": "Überschrift", "beispiel": "Zwischenstand"},
+    {"id": "heim", "typ": "text", "label": "Team links", "beispiel": "HEIM", "gemeinsam": "heim"},
+    {"id": "gast", "typ": "text", "label": "Team rechts", "beispiel": "GAST", "gemeinsam": "gast"},
+    {"id": "heimPunkte", "typ": "zahl", "label": "Punkte links", "min": 0, "schritt": 1, "beispiel": 0, "gemeinsam": "heimpunkte"},
+    {"id": "gastPunkte", "typ": "zahl", "label": "Punkte rechts", "min": 0, "schritt": 1, "beispiel": 0, "gemeinsam": "gastpunkte"},
+    {"id": "zeilen", "typ": "mehrzeilig", "label": "Zeilen darunter, zum Beispiel Torschützen (leer = ohne)", "beispiel": ""},
+    {"id": "farbe", "typ": "farbe", "label": "Grundfarbe", "gruppe": "Gestaltung", "beispiel": "#0c0b0a"},
+    {"id": "heimFarbe", "typ": "farbe", "label": "Farbe links", "gruppe": "Gestaltung", "beispiel": "#e5342b", "gemeinsam": "heimfarbe"},
+    {"id": "gastFarbe", "typ": "farbe", "label": "Farbe rechts", "gruppe": "Gestaltung", "beispiel": "#2f7de0", "gemeinsam": "gastfarbe"},
+    {"id": "akzent", "typ": "farbe", "label": "Akzentfarbe", "gruppe": "Gestaltung", "beispiel": "#2fd4ec"}
+  ]
+}

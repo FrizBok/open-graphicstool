@@ -2,6 +2,8 @@
 // dass man sie direkt an Claude zurückgeben kann.
 
 import { gueltigeKennung } from './namen.ts';
+import { normalisiereDarts } from './darts.ts';
+import { MAX_ABSCHNITT, normalisiereSpieluhr } from './spieluhr.ts';
 import { normalisiereUhr } from './uhr.ts';
 import {
   FELDTYPEN,
@@ -16,6 +18,7 @@ import {
   type Feldtyp,
   type Feldwert,
   type Felddaten,
+  type Spieluhr,
   type Vorlage,
 } from './typen.ts';
 
@@ -119,15 +122,24 @@ function pruefeFeld(roh: unknown, nr: number, ids: Set<string>, fehler: string[]
       if (text(k.minus) && text(k.plus)) feld.knoepfe = { minus: text(k.minus), plus: text(k.plus) };
       else warnungen.push(`${name}: "knoepfe" muss wie {"minus": "Zurück", "plus": "Weiter"} aussehen und wird ignoriert.`);
     }
-    if (roh.wenn !== undefined) {
-      const w = istObjekt(roh.wenn) ? roh.wenn : {};
-      if (typeof w.feld === 'string' && typeof w.wert === 'string') feld.wenn = { feld: w.feld, wert: w.wert };
-      else warnungen.push(`${name}: "wenn" muss wie {"feld": "markierung", "wert": "hand"} aussehen und wird ignoriert.`);
-    }
+    if (texte(roh.dabeiNull).length) feld.dabeiNull = texte(roh.dabeiNull);
+  }
+  if (typ === 'liste' && roh.videos === true) feld.videos = true;
+  if (typ === 'darts') feld.spieler = [texte(roh.spieler)[0] ?? '', texte(roh.spieler)[1] ?? ''];
+  if (typ === 'spieluhr') {
+    const spieluhr = pruefeSpieluhr(roh, name, fehler);
+    if (!spieluhr) return null;
+    feld.spieluhr = spieluhr;
+  }
+  if (roh.wenn !== undefined) {
+    const w = istObjekt(roh.wenn) ? roh.wenn : {};
+    const mehrere = Array.isArray(w.wert) && w.wert.length > 0 && w.wert.every((x) => typeof x === 'string');
+    if (typeof w.feld === 'string' && (typeof w.wert === 'string' || mehrere)) feld.wenn = { feld: w.feld, wert: w.wert as string | string[] };
+    else warnungen.push(`${name}: "wenn" muss wie {"feld": "markierung", "wert": "hand"} aussehen und wird ignoriert.`);
   }
 
   if (roh.gemeinsam !== undefined) {
-    if (typ === 'uhr') warnungen.push(`${name}: "gemeinsam" gibt es nicht für Countdowns und wird ignoriert.`);
+    if (typ === 'uhr' || typ === 'spieluhr' || typ === 'darts') warnungen.push(`${name}: "gemeinsam" gibt es nicht für Uhren und Darts und wird ignoriert.`);
     else if (typeof roh.gemeinsam === 'string' && roh.gemeinsam.trim()) feld.gemeinsam = roh.gemeinsam.trim().toLowerCase();
     else warnungen.push(`${name}: "gemeinsam" muss ein Name wie "spendenstand" sein und wird ignoriert.`);
   }
@@ -138,6 +150,31 @@ function pruefeFeld(roh: unknown, nr: number, ids: Set<string>, fehler: string[]
   }
   feld.beispiel = beispiel ?? leererWert(feld);
   return feld;
+}
+
+const texte = (x: unknown): string[] => (Array.isArray(x) ? x.filter((t): t is string => typeof t === 'string') : []);
+
+function pruefeSpieluhr(roh: Record<string, unknown>, name: string, fehler: string[]): Spieluhr | null {
+  const dauer = (x: unknown): x is number => typeof x === 'number' && x > 0 && x <= MAX_ABSCHNITT;
+  const abschnitte = (Array.isArray(roh.abschnitte) ? roh.abschnitte : []).map((a) => (typeof a === 'string' ? { name: a } : a) as unknown);
+  if (!abschnitte.length || !abschnitte.every((a) => istObjekt(a) && typeof a.name === 'string' && a.name.trim() && (a.dauer === undefined || dauer(a.dauer)))) {
+    fehler.push(`${name}: Typ "spieluhr" braucht "abschnitte", zum Beispiel ["1. HZ", "2. HZ"] oder [{"name": "Verlängerung", "dauer": 300}] mit der Dauer in Sekunden.`);
+    return null;
+  }
+  if (roh.richtung !== undefined && roh.richtung !== 'auf' && roh.richtung !== 'ab') {
+    fehler.push(`${name}: "richtung" muss "auf" oder "ab" sein.`);
+    return null;
+  }
+  const teams = texte(roh.teams);
+  return {
+    richtung: roh.richtung === 'ab' ? 'ab' : 'auf',
+    abschnitte: (abschnitte as { name: string; dauer?: number }[]).map((a) => ({ name: a.name.trim(), ...(a.dauer === undefined ? {} : { dauer: a.dauer }) })),
+    nachspielzeit: roh.nachspielzeit === true,
+    strafen: Array.isArray(roh.strafen) ? roh.strafen.filter(dauer) : [],
+    auszeit: dauer(roh.auszeit) ? roh.auszeit : 0,
+    teams: [teams[0] ?? '', teams[1] ?? ''],
+    dabeiNull: texte(roh.dabeiNull),
+  };
 }
 
 function pruefeOptionen(roh: unknown, name: string, fehler: string[]): AuswahlOption[] | null {
@@ -170,6 +207,8 @@ export function leererWert(feld: Feld): Feldwert {
   if (feld.typ === 'farbe') return '#ffffff';
   if (feld.typ === 'auswahl') return feld.optionen?.[0]?.wert ?? '';
   if (feld.typ === 'uhr') return normalisiereUhr('')!;
+  if (feld.typ === 'darts') return normalisiereDarts(501)!;
+  if (feld.typ === 'spieluhr') return normalisiereSpieluhr(feld.spieluhr!, 600)!;
   return '';
 }
 
@@ -195,6 +234,10 @@ export function normalisiereWert(feld: Feld, wert: unknown): Feldwert | null {
     }
     case 'uhr':
       return normalisiereUhr(wert);
+    case 'darts':
+      return normalisiereDarts(wert);
+    case 'spieluhr':
+      return normalisiereSpieluhr(feld.spieluhr!, wert);
     case 'liste':
       return wert === '' || gueltigeKennung(wert) ? wert : null;
     case 'auswahl':
@@ -218,7 +261,7 @@ export function beispielDaten(vorlage: Vorlage): Felddaten {
 
 /**
  * Wert für ein Feld, das in den Daten fehlt: Texte und Bilder bleiben leer,
- * Zahl, Farbe, Auswahl, Uhr und Liste bekommen den Beispielwert der Vorlage als Standard.
+ * Zahl, Farbe, Auswahl, Uhren und Liste bekommen den Beispielwert der Vorlage als Standard.
  */
 export function standardWert(feld: Feld): Feldwert {
   return feld.typ === 'text' || feld.typ === 'mehrzeilig' || feld.typ === 'bild' || feld.typ === 'video' ? leererWert(feld) : feld.beispiel;

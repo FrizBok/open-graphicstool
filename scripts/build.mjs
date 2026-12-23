@@ -39,12 +39,13 @@ for (const [von, nach] of [
 await fs.writeFile(path.join(oberflaeche, 'lizenzen.txt'), await lizenzen(wurzel, teile.flatMap((t) => Object.keys(t.metafile.inputs)), ['koffi']));
 await fs.cp(path.join(wurzel, 'src/ui/schrift'), path.join(oberflaeche, 'schrift'), { recursive: true });
 
-// Beigaben für neue Vorlagen: Beschreibung des Formats, Schriften und die Seite für Videos.
+// Beigaben für neue Vorlagen: Beschreibung des Formats, Schriften, die Seite für Videos und die Grafiken der Produktionsarten.
 const beigaben = path.join(dist, 'beigaben');
 await fs.mkdir(beigaben);
 await fs.copyFile(path.join(wurzel, 'docs/vorlagenformat.md'), path.join(beigaben, 'vorlagenformat.md'));
 await fs.cp(path.join(wurzel, 'vorlagen-beispiele/bauchbinde/schrift'), path.join(beigaben, 'schrift'), { recursive: true });
 await fs.cp(path.join(wurzel, 'src/beigaben/video'), path.join(beigaben, 'video'), { recursive: true });
+await fs.cp(path.join(wurzel, 'vorlagen-arten'), path.join(beigaben, 'arten'), { recursive: true });
 
 // Das Companion-Modul entsteht mit „npm run companion“. Ohne es läuft alles, nur der Download fehlt in der Oberfläche.
 const modul = path.join(wurzel, 'companion-modul');

@@ -5,12 +5,13 @@ import type { EbeneZustand, Felddaten } from './typen.ts';
 
 const istObjekt = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 
-/** Verschiebt laufende Countdowns um `ms`. Andere Felder bleiben, wie sie sind. */
+/** Verschiebt laufende Countdowns und Spieluhren um `ms`. Andere Felder bleiben, wie sie sind. */
 export function verschiebeUhren(daten: Felddaten, ms: number): Felddaten {
   return Object.fromEntries(
     Object.entries(daten).map(([feld, w]) => {
-      // Nur Felder vom Typ "uhr" sind Objekte.
-      return [feld, typeof w === 'object' && w !== null && typeof w.ziel === 'number' ? { ...w, ziel: w.ziel + ms } : w];
+      if (typeof w !== 'object' || w === null) return [feld, w];
+      if ('abschnitt' in w) return [feld, { ...w, start: typeof w.start === 'number' ? w.start + ms : null, auszeit: w.auszeit ? { ...w.auszeit, ende: w.auszeit.ende + ms } : null }];
+      return [feld, 'ziel' in w && typeof w.ziel === 'number' ? { ...w, ziel: w.ziel + ms } : w];
     }),
   );
 }
@@ -22,6 +23,7 @@ export function verschiebeEbenen(ebenen: EbeneZustand[], ms: number): EbeneZusta
     seit: e.seit + ms,
     bis: e.bis === null ? null : e.bis + ms,
     maz: e.maz && { ...e.maz, start: e.maz.start === null ? null : e.maz.start + ms },
+    ...(e.spot && { spot: { ...e.spot, start: e.spot.start + ms } }),
   }));
 }
 

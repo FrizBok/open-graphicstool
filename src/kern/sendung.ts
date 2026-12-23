@@ -1,7 +1,7 @@
 // Zustand der Sendung: welche Grafik auf welcher Ebene zu sehen ist.
 // Reine Logik ohne Dateien und Netzwerk, damit sie sich gut testen lässt.
 
-import { MAX_EBENE, type EbeneZustand, type Felddaten, type MazStand } from './typen.ts';
+import { MAX_EBENE, type EbeneZustand, type Felddaten, type MazStand, type SpotStand } from './typen.ts';
 import { EingabeFehler } from './fehler.ts';
 
 export interface SendungsStand {
@@ -76,7 +76,7 @@ export class Sendung {
   }
 
   /** Blendet eine Vorlage auf einer Ebene ein. Was dort lief, wird ausgeblendet. */
-  zeigen(ebene: number, vorlage: string, daten: Felddaten, vorbereitet?: { eintrag: string; standzeit: number | null } | null, maz: MazStand | null = null): EbeneZustand {
+  zeigen(ebene: number, vorlage: string, daten: Felddaten, vorbereitet?: { eintrag: string; standzeit: number | null } | null, maz: MazStand | null = null, spot: SpotStand | null = null): EbeneZustand {
     pruefeEbene(ebene);
     if (!this.produktion) throw new EingabeFehler('Es ist keine Produktion ausgewählt.');
     const seit = this.uhr();
@@ -90,6 +90,7 @@ export class Sendung {
       eintrag: vorbereitet?.eintrag ?? null,
       bis: vorbereitet?.standzeit ? seit + vorbereitet.standzeit * 1000 : null,
       maz,
+      spot,
     };
     this.ebenen.set(ebene, e);
     this.geaendert();
@@ -111,6 +112,14 @@ export class Sendung {
     const e = this.ebenen.get(pruefeEbene(ebene));
     if (!e?.maz) throw new EingabeFehler(`Auf Ebene ${ebene} läuft gerade keine MAZ.`);
     e.maz = maz;
+    this.geaendert();
+  }
+
+  /** Der nächste Eintrag einer Werbeliste, null = die Liste ist leer. */
+  setzeSpot(ebene: number, spot: SpotStand | null): void {
+    const e = this.ebenen.get(pruefeEbene(ebene));
+    if (!e) throw new EingabeFehler(`Auf Ebene ${ebene} läuft gerade keine Grafik.`);
+    e.spot = spot;
     this.geaendert();
   }
 

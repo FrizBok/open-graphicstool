@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Zwischenstand</title>
+<link rel="stylesheet" href="schrift/schrift.css">
+<style>
+/*BASIS*/
+
+  .inhalt { position: absolute; left: 112px; right: 112px; top: 104px; bottom: 104px; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; }
+  #titel { position: absolute; top: 0; }
+  #zeilen { position: absolute; bottom: 0; }
+  #titel { font-weight: 600; font-size: 48px; line-height: 1.3; color: var(--akzent); max-width: 100%; }
+  .spiel { display: flex; align-items: center; width: 100%; }
+  .team { flex: 1; min-width: 0; }
+  .team .name { font-weight: 700; line-height: 1.2; letter-spacing: -.03em; max-height: 240px; overflow: hidden; }
+  .streifen { width: 120px; height: 12px; border-radius: 6px; margin: 0 auto 26px; }
+  .stand { flex: none; padding: 0 50px; font-weight: 600; font-size: 240px; line-height: 1; letter-spacing: -.06em; white-space: nowrap; }
+  .stand span { display: inline-block; }
+  #zeilen { font-size: 36px; line-height: 1.4; color: #d6d1c8; white-space: pre-line; max-height: 260px; overflow: hidden; width: 100%; }
+</style>
+</head>
+<body>
+<div id="wurzel">
+  <div class="tafel"></div>
+  <div class="inhalt">
+    <div class="teil kurz" id="titel" style="--n: 2"></div>
+    <div class="spiel teil" style="--n: 3">
+      <div class="team"><div class="streifen" id="farbe1"></div><div class="name" id="heim"></div></div>
+      <div class="stand mono"><span id="heimPunkte"></span>:<span id="gastPunkte"></span></div>
+      <div class="team"><div class="streifen" id="farbe2"></div><div class="name" id="gast"></div></div>
+    </div>
+    <div class="teil" id="zeilen" style="--n: 5"></div>
+  </div>
+</div>
+<script>
+//BASIS
+function zeichne() {
+  setze('titel', daten.titel);
+  setze('heim', daten.heim, 90, 36);
+  setze('gast', daten.gast, 90, 36);
+  setzeZahl('heimPunkte', daten.heimPunkte);
+  setzeZahl('gastPunkte', daten.gastPunkte);
+  $('farbe1').style.background = istFarbe(daten.heimFarbe) ? daten.heimFarbe : 'transparent';
+  $('farbe2').style.background = istFarbe(daten.gastFarbe) ? daten.gastFarbe : 'transparent';
+  setze('zeilen', zeilen(daten.zeilen).join('\n'), 36, 28);
+}
+</script>
+</body>
+</html>

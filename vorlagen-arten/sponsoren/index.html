@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Sponsoren</title>
+<link rel="stylesheet" href="schrift/schrift.css">
+<style>
+/*BASIS*/
+
+  #titel { position: absolute; left: 112px; right: 112px; top: 104px; font-weight: 700; line-height: 1.2; letter-spacing: -.03em; }
+  .seite { position: absolute; left: 112px; right: 112px; top: 250px; bottom: 104px; display: flex; flex-wrap: wrap; gap: 32px; align-content: center; justify-content: center; opacity: 0; transition: opacity .6s ease-in-out; }
+  .an .seite.dran { opacity: 1; }
+  .logo { width: 544px; height: 330px; border-radius: 14px; background: #ffffff; color: #14110c; display: flex; align-items: center; justify-content: center; box-sizing: border-box; padding: 40px 48px; text-align: center; font-weight: 700; font-size: 44px; line-height: 1.2; overflow: hidden; }
+  .logo img { width: 100%; height: 100%; object-fit: contain; }
+</style>
+</head>
+<body>
+<div id="wurzel">
+  <div class="tafel"></div>
+  <div class="teil kurz" id="titel" style="--n: 2"></div>
+  <div id="seiten"></div>
+</div>
+<script>
+//BASIS
+let gezeichnet = '';
+let dran = 0;
+let timer;
+function zeige(n) {
+  const alle = [...$('seiten').children];
+  dran = alle.length ? n % alle.length : 0;
+  alle.forEach((s, i) => s.classList.toggle('dran', i === dran));
+}
+function takte() {
+  clearInterval(timer);
+  if (soll && $('seiten').children.length > 1) timer = setInterval(() => zeige(dran + 1), Math.max(3, Number(daten.sekunden) || 8) * 1000);
+}
+function zeichne() {
+  setze('titel', daten.titel, 72, 44);
+  const liste = Array.isArray(daten.sponsoren) ? daten.sponsoren : [];
+  // Gleicher Inhalt: Der Wechsel läuft ungestört weiter.
+  const neu = JSON.stringify([liste, daten.sekunden]);
+  if (neu === gezeichnet) return;
+  gezeichnet = neu;
+  $('seiten').textContent = '';
+  for (let i = 0; i < liste.length; i += 6) {
+    const seite = $('seiten').appendChild(document.createElement('div'));
+    seite.className = 'seite';
+    for (const s of liste.slice(i, i + 6)) {
+      const feld = seite.appendChild(document.createElement('div'));
+      feld.className = 'logo';
+      if (s.bild) feld.appendChild(document.createElement('img')).src = s.bild;
+      else feld.textContent = s.name;
+    }
+  }
+  zeige(0);
+  takte();
+}
+for (const befehl of ['play', 'stop', 'sofort']) {
+  const alt = window[befehl];
+  window[befehl] = () => {
+    const r = alt();
+    takte();
+    return r;
+  };
+}
+</script>
+</body>
+</html>

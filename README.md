@@ -29,19 +29,25 @@ Das Programm sucht beim Start und alle sechs Stunden bei GitHub nach einer neuen
 
 Beim ersten Start legt das Programm den Ordner **Dokumente/Offline-Grafiktool/Produktionen** an und darin eine **Beispiel-Produktion** mit drei Vorlagen: Bauchbinde, Vollbild mit Titel und Spielstand.
 
+Eine neue Produktion legst du unter **Produktion und Ausgabe** an. Dabei wählst du, was es für eine Veranstaltung ist, und die passenden Grafiken sind gleich vorbereitet: Gespräch, Firmen-Event und Kongress, Konzert und Show, Sport (Fußball, Handball, Basketball, Eishockey, Volleyball, Darts), E-Sport oder leer. Alles lässt sich danach ändern, löschen und ergänzen, auch die Spielzeit.
+
 Das Programmfenster ist die Bedienoberfläche mit zwei Bereichen, oben in der Mitte umschaltbar.
 
 **Vorbereiten**
-- **Grafiken:** links die Liste, in der Mitte die Vorschau, rechts der Inhalt. „Neue Grafik“ legt eine aus einer Vorlage an. Eingaben speichert das Programm von selbst, auf Sendung gehen sie dadurch nicht. Ziehen ändert die Reihenfolge.
+- **Grafiken:** links die Liste, in der Mitte die Vorschau, rechts der Inhalt. „Neue Grafik“ legt eine aus einer Vorlage an. Eingaben speichert das Programm von selbst, auf Sendung gehen sie dadurch nicht. Ziehen ändert die Reihenfolge. Hat eine Grafik viele Felder, stehen sie in Gruppen zum Aufklappen, darunter in Kurzform der Inhalt. Felder, die gerade nichts bewirken, sind ausgeblendet.
 - „Im Ablauf verwenden“ (unter „Weitere Einstellungen“) legt fest, ob die Grafik zum Ablauf gehört oder jederzeit bereitsteht, zum Beispiel Sponsoren oder Spielstand.
 - **Logos:** Listen wie Sponsoren. Hochladen, sortieren, ein- und ausschalten. Änderungen gelten sofort in allen Grafiken, die die Liste zeigen, auch auf Sendung.
 - **Vorlagen:** alle Vorlagen der Produktion ansehen, mit eigenen Texten ausprobieren, neue holen. Mehr dazu unter „Neue Vorlagen holen“.
+- **Rückgängig:** Strg + Z oder der Pfeil unten links nimmt die letzte Änderung zurück, auch gelöschte Grafiken und Vorlagen. Strg + Y holt sie wieder. Der Verlauf gilt, bis du das Programm beendest.
 - **Importieren:** Grafikpakete und gesicherte Produktionen als ZIP, eigene HTML-Seiten, Videos, Logos und Bilder, Tabellen aus Excel (`.xlsx`) oder CSV. Dateien lassen sich auch einfach ins Fenster ziehen.
 
 **Live**
 - **Übersicht:** alle Grafiken. Ein Klick blendet ein, der nächste blendet aus.
 - **Ablauf:** „Weiter“ (oder die Leertaste) blendet die letzte Grafik aus und die nächste ein. Grafiken außerhalb des Ablaufs bleiben stehen.
 - **Rechts:** das Sendebild und alles, was läuft, mit Knöpfen für Countdown und Punkte. „Ändern“ öffnet den Inhalt, wirksam wird er erst mit „Übernehmen“.
+- **Stift** neben jeder Grafik: ändert sie, ohne sie einzublenden, zum Beispiel die Zeit im Start- oder Pausenbild. Die Änderung ist sofort gespeichert, auf Sendung geht sie erst mit „Einblenden“ oder einem Klick auf die Grafik.
+- **Sport:** Uhr, Tore, Zeitstrafen und beim Darts die geworfenen Punkte bedienst du rechts, auch während der Spielstand gerade nicht zu sehen ist.
+- Kommt der Ton einer MAZ nirgends an, etwa weil OBS noch zu ist, steht das bei der laufenden MAZ.
 
 **Tasten im Bereich „Live“**
 
@@ -67,11 +73,19 @@ Schließt du das Programm, während Grafiken auf Sendung sind, fragt es nach.
 
 Meldet das Tool Fehler oder Hinweise, kopiert „Für Claude kopieren“ sie so, dass du sie im selben Chat einfügen kannst. „Mit Claude ändern“ nimmt eine vorhandene Vorlage mit. Mit Claude Code geht es direkter: im Ordner „Produktionen“ öffnen, dort liegt eine `CLAUDE.md` mit allen Regeln, und neue oder geänderte Vorlagen erscheinen von selbst im Programm.
 
+**Aus einer anderen Produktion:** **Vorbereiten → Vorlagen → Aus anderer Produktion**, dort die gewünschten Vorlagen anklicken.
+
 **Eigene HTML-Seite:** ins Fenster ziehen und ankreuzen, welche Texte und Bilder sich ändern lassen. Gehören Bilder oder Schriften dazu, alles zusammen als ZIP.
 
 **Video mit Transparenz:** WebM-Dateien (VP9 mit Alphakanal) ins Fenster ziehen, einzeln oder getrennt für Einblenden, Stehen und Ausblenden. Texte lassen sich darüberlegen und mit der Maus verschieben. Beim Importieren dafür „Grafik“ wählen. MP4 und MOV können nicht durchsichtig sein, sie werden immer eine MAZ.
 
 **Produktion sichern:** auf den Namen der Produktion klicken → **⋯ → Als ZIP sichern**. Die Datei lässt sich auf einem anderen PC importieren.
+
+**Speicherort wählen:** auf den Namen der Produktion klicken → **Speicherort**. Dort stellst du am Grafik-PC den Standardordner ein, in dem neue Produktionen entstehen.
+- Für eine einzelne Produktion wählst du beim Anlegen einen anderen Ordner, oder später über **⋯ → Verschieben**. Alle Dateien ziehen mit.
+- Ein neuer Standardordner verschiebt nichts. Vorhandene Produktionen bleiben, wo sie sind, und stehen weiter in der Liste. Unter **Speicherort** holst du sie mit **Hierher verschieben** nach.
+- Fehlt ein Laufwerk, steht bei der Produktion „Gerade nicht erreichbar“. Sobald es wieder da ist, lässt sie sich wieder öffnen. Vor dem Abziehen das Programm beenden.
+- Was auf Sendung ist, lässt sich erst nach dem Ausblenden verschieben. Während einer Sendung sollte die offene Produktion auf einer eingebauten Festplatte liegen.
 
 **Produktion archivieren oder löschen:** auf den Namen der Produktion klicken. „Archivieren“ und „Löschen“ stehen im Menü **⋯**, oben für die offene Produktion und in der Liste darunter für jede andere.
 - **Archivieren** räumt nur die Liste auf, auch in Companion. Die Dateien bleiben, wo sie sind. Unter **Archiv** holst du die Produktion mit einem Klick zurück.
@@ -101,6 +115,14 @@ Meldet das Tool Fehler oder Hinweise, kopiert „Für Claude kopieren“ sie so,
 In „Live“ zeigt es, was wirklich abgespielt wird. Bleibt es leer, hat keine Quelle die Ausgabe geöffnet oder der Ton ist überall aus.
 
 Vor der Sendung einmal mit dem eigenen Aufbau ausprobieren, dass Bild und Ton zusammenpassen: Bildmischer und Audio-Interface verzögern unterschiedlich.
+
+### Pause mit Werbung
+
+Produktionen der Arten Sport und E-Sport haben die Grafik „Pause mit Werbung“: Videos und Bilder laufen nacheinander und dann wieder von vorn, daneben stehen Spielstand und Countdown. Auf Wunsch füllt die Werbung das ganze Bild.
+
+1. In „Vorbereiten“ die Grafik öffnen und bei „Videos und Bilder“ alles auf einmal hochladen.
+2. „Ansehen und sortieren“ öffnet die Liste. Dort lassen sich Einträge verschieben, aus- und wieder einschalten, auch während der Sendung.
+3. In „Live“ stehen Restzeit, der nächste Eintrag, Lautstärke und Pegel. „Nächste Werbung“ springt weiter.
 
 ## In OBS einrichten
 

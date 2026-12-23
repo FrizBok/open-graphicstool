@@ -3,13 +3,14 @@
 
 import type { ComponentChildren } from 'preact';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { AUFLOESUNGEN, MAX_SEITE, MIN_SEITE, STANDARD_AUFLOESUNG, type Adresse, type Aufloesung, type AusgabenStand, type Info, type NotfallStand, type Produktion, type ProduktionKurz, type TonStand, type UpdateStand, type ZugriffEinstellung } from '../kern/typen.ts';
+import { AUFLOESUNGEN, MAX_SEITE, MIN_SEITE, STANDARD_AUFLOESUNG, type Adresse, type ArtInfo, type Aufloesung, type AusgabenStand, type Info, type NotfallStand, type Produktion, type ProduktionKurz, type SpeicherortStand, type TonStand, type UpdateStand, type ZugriffEinstellung } from '../kern/typen.ts';
 import { Bildschirme, Ndi, Sdi } from './ausgabewege.tsx';
 import { Dialog } from './dialoge.tsx';
 import type { Frage } from './dienste.ts';
 import { aufloesungText, tonText } from './helfer.ts';
 import { Ton } from './maz.tsx';
 import { NotfallSeite, notfallStand } from './notfall.tsx';
+import { OrtWahl, OrtZeile, SpeicherortSeite, waehleOrdner } from './speicherort.tsx';
 import { updateStand, UpdatesSeite } from './updates.tsx';
 import { aendern, holen } from './verbindung.ts';
 import { MODI, QrCode, ZugriffWahl } from './zugang.tsx';
@@ -23,18 +24,58 @@ const SEITEN = {
   ton: 'Ton',
   geraete: 'Andere Geräte',
   companion: 'Stream Deck',
+  speicherort: 'Speicherort',
   notfall: 'Notfall-PC',
   updates: 'Updates',
 };
 export type Seite = keyof typeof SEITEN;
-const GRUPPEN: { titel?: string; seiten: Seite[] }[] = [{ seiten: ['produktion'] }, { titel: 'Ausgabe', seiten: ['obs', 'bildschirme', 'sdi', 'ndi', 'ton'] }, { titel: 'Bedienung', seiten: ['geraete', 'companion'] }, { titel: 'Programm', seiten: ['notfall', 'updates'] }];
+const GRUPPEN: { titel?: string; seiten: Seite[] }[] = [{ seiten: ['produktion'] }, { titel: 'Ausgabe', seiten: ['obs', 'bildschirme', 'sdi', 'ndi', 'ton'] }, { titel: 'Bedienung', seiten: ['geraete', 'companion'] }, { titel: 'Programm', seiten: ['speicherort', 'notfall', 'updates'] }];
 
-function ProduktionFormular({ start, knopf, onFertig, onAbbruch }: { start: { name: string; aufloesung: Aufloesung }; knopf: string; onFertig: (name: string, aufloesung: Aufloesung) => Promise<unknown>; onAbbruch?: () => void }) {
+/** Womit eine neue Produktion anfängt. Sportarten stehen hinter einer gemeinsamen Zeile „Sport“. */
+function ArtWahl({ arten, art, onArt }: { arten: ArtInfo[]; art: string; onArt: (id: string) => void }) {
+  const zeilen = arten.filter((a, i) => !a.gruppe || arten.findIndex((b) => b.gruppe === a.gruppe) === i);
+  const gewaehlt = arten.find((a) => a.id === art);
+  return (
+    <fieldset class="arten">
+      <legend>Was für eine Veranstaltung?</legend>
+      {zeilen.map((z) => {
+        const an = z.gruppe ? gewaehlt?.gruppe === z.gruppe : z.id === art;
+        const auswahl = z.gruppe ? arten.filter((a) => a.gruppe === z.gruppe) : [];
+        const [titel, text] = z.gruppe ? [z.gruppe, gewaehlt?.text] : [z.name, z.text];
+        return (
+          <div key={z.id} class={an ? 'an' : ''}>
+            <label>
+              <input type="radio" name="art" checked={an} onChange={() => onArt(z.id)} />
+              <span>
+                <b>{titel}</b>
+                {an && <small>{text}</small>}
+              </span>
+            </label>
+            {an && z.gruppe && (
+              <select aria-label="Sportart" value={art} onChange={(e) => onArt(e.currentTarget.value)}>
+                {auswahl.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        );
+      })}
+    </fieldset>
+  );
+}
+
+function ProduktionFormular({ start, knopf, arten = [], ort, tu, onFertig, onAbbruch }: { start: { name: string; aufloesung: Aufloesung }; knopf: string; arten?: ArtInfo[]; ort?: SpeicherortStand | null; tu: (fn: () => Promise<unknown>) => Promise<boolean>; onFertig: (name: string, aufloesung: Aufloesung, art?: string, ordner?: string | null) => Promise<unknown>; onAbbruch?: () => void }) {
+  const [gewaehlteArt, setArt] = useState('');
+  const art = gewaehlteArt || arten[0]?.id;
   const [name, setName] = useState(start.name);
   const vorgabe = AUFLOESUNGEN.findIndex((x) => x.aufloesung.breite === start.aufloesung.breite && x.aufloesung.hoehe === start.aufloesung.hoehe);
   const [wahl, setWahl] = useState(vorgabe >= 0 ? String(vorgabe) : 'eigen');
   const [breite, setBreite] = useState(String(start.aufloesung.breite));
   const [hoehe, setHoehe] = useState(String(start.aufloesung.hoehe));
+  const [ordner, setOrdner] = useState<string | null>(null);
   const [fehler, setFehler] = useState('');
   const [laeuft, setLaeuft] = useState(false);
   const feld = useRef<HTMLInputElement>(null);
@@ -50,7 +91,7 @@ function ProduktionFormular({ start, knopf, onFertig, onAbbruch }: { start: { na
     setFehler('');
     setLaeuft(true);
     try {
-      await onFertig(name.trim(), aufloesung);
+      await onFertig(name.trim(), aufloesung, art, ordner);
     } catch (err) {
       setFehler(err instanceof Error ? err.message : String(err));
     } finally {
@@ -63,6 +104,7 @@ function ProduktionFormular({ start, knopf, onFertig, onAbbruch }: { start: { na
         <label for="prod-name">Name der Produktion</label>
         <input ref={feld} autoFocus id="prod-name" type="text" value={name} maxLength={100} onInput={(e) => setName(e.currentTarget.value)} />
       </div>
+      {art && <ArtWahl arten={arten} art={art} onArt={setArt} />}
       <div class="feld">
         <label for="prod-aufl">Auflösung</label>
         <select id="prod-aufl" value={wahl} onChange={(e) => setWahl(e.currentTarget.value)}>
@@ -86,6 +128,7 @@ function ProduktionFormular({ start, knopf, onFertig, onAbbruch }: { start: { na
           </div>
         </div>
       )}
+      {ort && <OrtWahl standard={ort} ordner={ordner} onOrdner={setOrdner} tu={tu} />}
       {fehler && <p role="alert">{fehler}</p>}
       <div class="nebeneinander">
         <button class="knopf haupt" disabled={laeuft}>
@@ -101,10 +144,12 @@ function ProduktionFormular({ start, knopf, onFertig, onAbbruch }: { start: { na
   );
 }
 
-/** Archivieren, Zurückholen und Löschen einer Produktion. */
+/** Archivieren, Zurückholen, Verschieben und Löschen einer Produktion. */
 interface Verwalten {
   onArchiv: (p: ProduktionKurz, archiviert: boolean) => void;
   onLoeschen: (p: ProduktionKurz) => void;
+  /** Fehlt, wo sich kein Ordner wählen lässt, zum Beispiel am Handy. */
+  onVerschieben?: (p: ProduktionKurz) => void;
 }
 
 /** „⋯“ mit allem, was man selten braucht. Schließt bei jedem Klick und mit Esc. */
@@ -112,15 +157,17 @@ function Mehr({ zu, children }: { zu: string; children: ComponentChildren }) {
   const id = useId();
   const knopf = useRef<HTMLButtonElement>(null);
   const menue = useRef<HTMLDivElement>(null);
+  const stelle = useRef(0);
   // Das Menü liegt über allem und wird deshalb am Fenster ausgerichtet: unter dem Knopf, bei wenig Platz darüber.
   const richteAus = () => {
     const k = knopf.current!.getBoundingClientRect();
+    stelle.current = k.top;
     const oben = k.bottom + 200 > innerHeight;
     Object.assign(menue.current!.style, { right: `${document.documentElement.clientWidth - k.right}px`, top: oben ? 'auto' : `${k.bottom + 4}px`, bottom: oben ? `${innerHeight - k.top + 4}px` : 'auto' });
   };
   useEffect(() => {
-    // Beim Scrollen bliebe es sonst stehen.
-    const zuklappen = () => menue.current?.matches(':popover-open') && menue.current.hidePopover();
+    // Beim Scrollen bliebe es sonst stehen. Die Meldung vom Scrollen kurz vor dem Klick kommt manchmal erst danach an, dann sitzt es schon richtig.
+    const zuklappen = (e: Event) => menue.current?.matches(':popover-open') && (e.type === 'resize' || Math.abs(knopf.current!.getBoundingClientRect().top - stelle.current) > 1) && menue.current.hidePopover();
     addEventListener('scroll', zuklappen, true);
     addEventListener('resize', zuklappen);
     return () => {
@@ -141,18 +188,30 @@ function Mehr({ zu, children }: { zu: string; children: ComponentChildren }) {
 }
 
 /** Alle Produktionen außer der offenen, das Archiv darunter zugeklappt. */
-function Produktionsliste({ produktionen, onWahl, onArchiv, onLoeschen }: { produktionen: ProduktionKurz[]; onWahl: (id: string) => void } & Verwalten) {
+function Produktionsliste({ produktionen, onWahl, onArchiv, onLoeschen, onVerschieben }: { produktionen: ProduktionKurz[]; onWahl: (id: string) => void } & Verwalten) {
   const archiv = produktionen.filter((p) => p.archiviert);
-  const mehr = (p: ProduktionKurz) => (
-    <Mehr zu={p.name}>
-      <button aria-label={`${p.name} ${p.archiviert ? 'zurückholen' : 'archivieren'}`} onClick={() => onArchiv(p, !p.archiviert)}>
-        {p.archiviert ? 'Zurückholen' : 'Archivieren'}
-      </button>
-      <button aria-label={`${p.name} löschen`} onClick={() => onLoeschen(p)}>
-        Löschen
-      </button>
-    </Mehr>
-  );
+  const mehr = (p: ProduktionKurz) =>
+    p.fehlt ? (
+      <Mehr zu={p.name}>
+        <button aria-label={`${p.name} aus der Liste nehmen`} onClick={() => onLoeschen(p)}>
+          Aus der Liste nehmen
+        </button>
+      </Mehr>
+    ) : (
+      <Mehr zu={p.name}>
+        <button aria-label={`${p.name} ${p.archiviert ? 'zurückholen' : 'archivieren'}`} onClick={() => onArchiv(p, !p.archiviert)}>
+          {p.archiviert ? 'Zurückholen' : 'Archivieren'}
+        </button>
+        {onVerschieben && (
+          <button aria-label={`${p.name} verschieben`} onClick={() => onVerschieben(p)}>
+            Verschieben …
+          </button>
+        )}
+        <button aria-label={`${p.name} löschen`} onClick={() => onLoeschen(p)}>
+          Löschen
+        </button>
+      </Mehr>
+    );
   return (
     <>
       <ul class="prodliste">
@@ -160,9 +219,16 @@ function Produktionsliste({ produktionen, onWahl, onArchiv, onLoeschen }: { prod
           .filter((p) => !p.archiviert)
           .map((p) => (
             <li key={p.id}>
-              <button class="n" aria-label={`${p.name} öffnen`} title="Öffnen" onClick={() => onWahl(p.id)}>
-                {p.name}
-              </button>
+              {p.fehlt ? (
+                <div class="n leise">
+                  {p.name}
+                  <OrtZeile ordner={p.ordner!} fehlt />
+                </div>
+              ) : (
+                <button class="n" aria-label={`${p.name} öffnen`} title="Öffnen" onClick={() => onWahl(p.id)}>
+                  {p.name}
+                </button>
+              )}
               {mehr(p)}
             </li>
           ))}
@@ -264,6 +330,9 @@ export function ProduktionDialog({
   onNeuEinlesen,
   onArchiv,
   onLoeschen,
+  onVerschieben,
+  onOrte,
+  zieht,
   onOrdner,
   onKopieren,
   onZu,
@@ -283,14 +352,20 @@ export function ProduktionDialog({
   aufSendung: boolean;
   fragen: (f: Frage) => Promise<boolean>;
   onWahl: (id: string) => Promise<void>;
-  onAnlegen: (name: string, aufloesung: Aufloesung) => Promise<unknown>;
+  onAnlegen: (name: string, aufloesung: Aufloesung, art?: string, ordner?: string | null) => Promise<unknown>;
+  /** `ordner` null = in den Standardordner. */
+  onVerschieben: (p: ProduktionKurz, ordner: string | null) => void;
+  /** Der Standardordner ist ein anderer, die Liste braucht neue Angaben. */
+  onOrte: () => void;
+  /** Name der Produktion, die gerade verschoben wird. */
+  zieht: string | null;
   onAendern: (name: string, aufloesung: Aufloesung) => Promise<unknown>;
   onNeuEinlesen: () => void;
   onOrdner: () => void;
   onKopieren: (url: string) => void;
   onZu: () => void;
   tu: (fn: () => Promise<unknown>) => Promise<boolean>;
-} & Verwalten) {
+} & Omit<Verwalten, 'onVerschieben'>) {
   const [neu, setNeu] = useState(false);
   const [aendert, setAendert] = useState(false);
   const [zugriff, setZugriff] = useState<ZugriffEinstellung | null>(null);
@@ -300,21 +375,49 @@ export function ProduktionDialog({
   const reserve = notfall?.rolle === 'reserve';
   const anlegen = !reserve && seite !== 'notfall' && (neu || !produktion);
   useEffect(() => {
-    if (!anlegen) dialog.current?.showModal();
-  }, [anlegen]);
+    if (!anlegen && !zieht) dialog.current?.showModal();
+  }, [anlegen, zieht]);
   // Wer bedienen darf, zeigt und ändert nur der Grafik-PC selbst.
   useEffect(() => {
     if (amGrafikPc) void tu(async () => setZugriff(await holen<ZugriffEinstellung>('/api/zugriff')));
   }, [amGrafikPc]);
 
+  const kannWaehlen = amGrafikPc && !!info?.ordnerWaehlen;
+  const [ort, setOrt] = useState<SpeicherortStand | null>(null);
+  // Mit der Liste neu, denn nach einem Umzug oder beim Anstecken eines Laufwerks ändert sich auch das.
+  useEffect(() => {
+    if (kannWaehlen) void tu(async () => setOrt(await holen<SpeicherortStand>('/api/speicherort')));
+  }, [kannWaehlen, produktionen]);
+  const frageOrt = kannWaehlen
+    ? (p: ProduktionKurz) =>
+        void tu(async () => {
+          const o = await waehleOrdner();
+          if (o) onVerschieben(p, o);
+        })
+    : undefined;
+
+  const [arten, setArten] = useState<ArtInfo[]>();
+  useEffect(() => {
+    // Ohne Auswahl entsteht die Produktion mit den Beispielvorlagen.
+    if (anlegen && !arten) void holen<ArtInfo[]>('/api/arten').then(setArten, () => setArten([]));
+  }, [anlegen, arten]);
+
   const andere = produktionen.filter((p) => p.id !== produktion?.id);
-  const liste = <Produktionsliste produktionen={andere} onWahl={(id) => void onWahl(id)} onArchiv={onArchiv} onLoeschen={onLoeschen} />;
+  const liste = <Produktionsliste produktionen={andere} onWahl={(id) => void onWahl(id)} onArchiv={onArchiv} onLoeschen={onLoeschen} onVerschieben={frageOrt} />;
+
+  if (zieht) {
+    return (
+      <Dialog titel={`„${zieht}“ wird verschoben`} schmal onZu={onZu}>
+        <p role="status">Bei vielen Videos dauert das ein paar Minuten. Lass das Programm so lange offen und das Laufwerk angeschlossen.</p>
+      </Dialog>
+    );
+  }
 
   if (anlegen) {
     return (
       <Dialog titel="Neue Produktion" zu="Abbrechen" schmal onZu={produktion ? () => setNeu(false) : onZu}>
-        <p class="leise">Eine Produktion ist ein eigener Satz aus Grafiken, Logos und Vorlagen für eine Veranstaltung. Drei Beispielvorlagen sind von Anfang an dabei.</p>
-        <ProduktionFormular knopf="Anlegen" start={{ name: '', aufloesung: produktion?.aufloesung ?? STANDARD_AUFLOESUNG }} onFertig={onAnlegen} />
+        <p class="leise">Eine Produktion ist ein eigener Satz aus Grafiken, Logos und Vorlagen für eine Veranstaltung. Du kannst später alles ändern, löschen und ergänzen.</p>
+        <ProduktionFormular knopf="Anlegen" arten={arten} ort={ort} tu={tu} start={{ name: '', aufloesung: produktion?.aufloesung ?? STANDARD_AUFLOESUNG }} onFertig={onAnlegen} />
         {/* Ohne offene Produktion gibt es keine andere Stelle, an der sich eine vorhandene öffnen lässt. */}
         {!produktion && andere.length > 0 && (
           <section class="vorhanden">
@@ -337,6 +440,7 @@ export function ProduktionDialog({
     ton: ton.fehler ? { text: 'Gerät fehlt', an: true } : { text: tonText(ton) || 'Aus', an: !!tonText(ton) },
     geraete: netz.length && !reserve ? { text: zugriff ? `Zugriff: ${MODI.find((m) => m.modus === zugriff.modus)!.name}` : 'Handy, Tablet, zweiter PC' } : null,
     companion: info?.companionModul ? { text: 'Modul für Companion' } : null,
+    speicherort: ort && { text: ort.erreichbar ? ort.standard.split(/[\\/]/).filter(Boolean).at(-1) ?? ort.standard : 'Nicht erreichbar', an: !ort.erreichbar },
     notfall: notfall && notfallStand(notfall),
     updates: updates && updateStand(updates),
   };
@@ -349,6 +453,7 @@ export function ProduktionDialog({
           <ProduktionFormular
             key={produktion!.id}
             knopf="Speichern"
+            tu={tu}
             start={{ name: produktion!.name, aufloesung: produktion!.aufloesung }}
             onFertig={async (name, aufloesung) => {
               await onAendern(name, aufloesung);
@@ -359,6 +464,7 @@ export function ProduktionDialog({
         ) : (
           <>
             <p class="leise">Auflösung {aufloesungText(produktion!.aufloesung)}</p>
+            {produktion!.ordner && <OrtZeile ordner={produktion!.ordner} />}
             <div class="knopfreihe">
               <button class="knopf" onClick={() => setAendert(true)}>
                 Name und Auflösung ändern
@@ -371,13 +477,18 @@ export function ProduktionDialog({
                 <button title="Nach Änderungen an Dateien im Ordner der Produktion" onClick={onNeuEinlesen}>
                   Vorlagen neu einlesen
                 </button>
+                {frageOrt && (
+                  <button aria-label={`${produktion!.name} verschieben`} disabled={aufSendung} onClick={() => frageOrt(produktion!)}>
+                    Verschieben …
+                  </button>
+                )}
                 <button aria-label={`${produktion!.name} archivieren`} disabled={aufSendung} onClick={() => onArchiv(produktion!, true)}>
                   Archivieren
                 </button>
                 <button aria-label={`${produktion!.name} löschen`} disabled={aufSendung} onClick={() => onLoeschen(produktion!)}>
                   Löschen
                 </button>
-                {aufSendung && <p class="leise klein">Archivieren und Löschen gehen erst, wenn nichts mehr auf Sendung ist.</p>}
+                {aufSendung && <p class="leise klein">{frageOrt ? 'Verschieben, Archivieren' : 'Archivieren'} und Löschen gehen erst, wenn nichts mehr auf Sendung ist.</p>}
               </Mehr>
             </div>
           </>
@@ -450,6 +561,7 @@ export function ProduktionDialog({
         <p class="leise">Neue Grafiken und Funktionen erscheinen dort danach von selbst.</p>
       </>
     ),
+    speicherort: () => <SpeicherortSeite stand={ort!} produktionen={produktionen} onStand={(s) => (setOrt(s), onOrte())} onVerschieben={onVerschieben} tu={tu} />,
     notfall: () => <NotfallSeite notfall={notfall!} info={info} versatz={versatz} tu={tu} fragen={fragen} adresse={(name, text) => <AdresseZeile key={text} name={name} url={text} onKopieren={onKopieren} />} />,
     updates: () => <UpdatesSeite updates={updates!} aufSendung={aufSendung} tu={tu} fragen={fragen} />,
   };

@@ -433,3 +433,40 @@ test('Zeiten werden auf die Uhr des anderen PCs umgerechnet', () => {
   assert.equal(ablauf.eintraege[0].daten.zeit.ziel, 11_000);
   assert.equal(verschiebeAblauf('{kaputt', 1000), '{kaputt');
 });
+
+test('Produktionen an anderen Orten: der Notfall-PC kopiert sie, und ein fehlendes Laufwerk löscht dort nichts', { skip: process.platform === 'win32' && 'Windows benennt keinen Ordner um, den das Programm beobachtet' }, async () => {
+  const { a, b } = await paar();
+  const stick = path.join(a.ordner, 'Stick');
+  await fs.mkdir(stick);
+  await a.tu('produktionen/Beispiel-Produktion/verschieben', 'POST', { ordner: stick });
+  await bis(() => bereit(b), 'nach dem Verschieben abgeglichen');
+  const seite = b.datei('Beispiel-Produktion', 'vorlagen', 'bauchbinde', 'index.html');
+  await fs.access(seite);
+
+  await fs.rename(stick, path.join(a.ordner, 'abgezogen'));
+  await a.tu('produktionen', 'POST', { name: 'Berlin', aufloesung: { breite: 1920, hoehe: 1080 } });
+  await bis(async () => (await b.zustand()).produktion?.id === 'Berlin', 'die neue ist drüben offen');
+  await new Promise((ok) => setTimeout(ok, 1500));
+  await fs.access(seite);
+
+  // Am Notfall-PC ein anderer Standardordner: Vorhandene Kopien werden an ihrem Ort weiter aktualisiert.
+  const neu = path.join(b.ordner, 'Neu');
+  await fs.mkdir(neu);
+  await b.tu('speicherort', 'PUT', { ordner: neu });
+  await fs.writeFile(a.datei('Berlin', 'medien', 'logo.png'), 'x');
+  await bis(() => fs.access(b.datei('Berlin', 'medien', 'logo.png')).then(() => true, () => false), 'Kopie am alten Ort aktualisiert');
+  assert.deepEqual((await fs.readdir(neu)).filter((n) => n !== 'CLAUDE.md'), []);
+});
+
+test('fehlt der Ordner der offenen Produktion am Haupt-PC, behält der Notfall-PC seine Kopie', async () => {
+  const { a, b } = await paar();
+  const seite = b.datei('Beispiel-Produktion', 'vorlagen', 'bauchbinde', 'index.html');
+  await fs.access(seite);
+  await fs.rm(a.datei('Beispiel-Produktion'), { recursive: true, maxRetries: 5, retryDelay: 100 });
+  await new Promise((ok) => setTimeout(ok, 2000));
+  await fs.access(seite);
+  // Andere Produktionen gehen trotzdem weiter.
+  await a.tu('produktionen', 'POST', { name: 'Berlin', aufloesung: { breite: 1920, hoehe: 1080 } });
+  await bis(() => fs.access(b.datei('Berlin', 'produktion.json')).then(() => true, () => false), 'die neue kommt an');
+  await fs.access(seite);
+});

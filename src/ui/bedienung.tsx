@@ -2,21 +2,24 @@
 
 import { render } from 'preact';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { AusgabenStand, Eintrag, Info, Liste, NotfallStand, ProduktionKurz, ServerNachricht, UpdateStand, ZustandNachricht } from '../kern/typen.ts';
+import type { AusgabenStand, Eintrag, Info, Liste, ListenEintrag, NotfallStand, ProduktionKurz, ServerNachricht, UpdateStand, ZustandNachricht } from '../kern/typen.ts';
 import { NeueGrafik, Rueckfrage } from './dialoge.tsx';
 import { DiensteKontext, useJetzt, type Dienste, type Frage } from './dienste.ts';
 import { MAZ_ID, MAZ_VORLAGE } from '../kern/maz.ts';
-import { dateiStamm, startetImAblauf, startwerte, vorlageVon } from './helfer.ts';
+import { dateiStamm, istVideo, spieltVideos, startetImAblauf, startwerte, vorlageVon } from './helfer.ts';
 import { meldePegel } from './maz.tsx';
 import { Importieren } from './importieren.tsx';
 import { Live, type Sicht } from './live.tsx';
 import { ListenAuswahl, LogoListe } from './logos.tsx';
 import { BeideSenden, Mitlaufen } from './notfall.tsx';
 import { ProduktionDialog, type Seite } from './produktion.tsx';
-import { aendern, holen, kopieren, ladeHoch, ladeHochMitStand, liveVerbindung, loeschen, senden } from './verbindung.ts';
+import { aendern, allesAngekommen, holen, kopieren, ladeHoch, ladeHochMitStand, liveVerbindung, loeschen, senden } from './verbindung.ts';
 import { Sperre } from './zugang.tsx';
 import { Bearbeiten, GrafikListe } from './vorbereiten.tsx';
 import { Einrichten } from './einrichten.tsx';
+import { sichereAlle, vergissAlle } from './entwurf.ts';
+import { Uebernehmen } from './uebernehmen.tsx';
+import { useVerlaufTasten, VerlaufKnoepfe, type Richtung, type VerlaufStand } from './verlauf.tsx';
 import { VideoDialog } from './video.tsx';
 import { MitClaude, VorlagenAnsicht, VorlagenListe } from './vorlagen.tsx';
 
@@ -36,7 +39,7 @@ const ORTE: Record<string, Ort> = {
 };
 const VORBEREITEN = ORTE['#vorbereiten']!;
 
-type VorlagenDialog = { art: 'claude'; vorlage?: string } | { art: 'einrichten'; vorlage: string } | { art: 'video'; vorlage?: string; dateien?: File[] };
+type VorlagenDialog = { art: 'claude'; vorlage?: string } | { art: 'uebernehmen' } | { art: 'einrichten'; vorlage: string } | { art: 'video'; vorlage?: string; dateien?: File[] };
 
 /** Uhrzeit des Grafik-PCs, damit alle Bedienplätze dieselbe Zeit sehen. */
 function Uhr({ versatz }: { versatz: number }) {
@@ -52,6 +55,7 @@ function App({ pruefeZugang }: { pruefeZugang: () => Promise<void> }) {
   const [zustand, setZustand] = useState<ZustandNachricht | null>(null);
   const [verbunden, setVerbunden] = useState(false);
   const [produktionen, setProduktionen] = useState<ProduktionKurz[]>([]);
+  const [umzug, setUmzug] = useState<string | null>(null);
   const [medien, setMedien] = useState<string[]>([]);
   const [medienStand, setMedienStand] = useState(0);
   const [ort, setOrt] = useState<Ort | null>(ORTE[location.hash] ?? null);
@@ -67,9 +71,14 @@ function App({ pruefeZugang }: { pruefeZugang: () => Promise<void> }) {
   const [frage, setFrage] = useState<(Frage & { antwort: (ja: boolean) => void }) | null>(null);
   const [meldungen, setMeldungen] = useState<Meldung[]>([]);
   const [versatz, setVersatz] = useState(0);
+  const [verlauf, setVerlauf] = useState<VerlaufStand>({ zurueck: null, vor: null });
   const [zieht, setZieht] = useState(false);
   const zaehler = useRef(0);
   const stand = useRef<ZustandNachricht | null>(null);
+  /** Gerade läuft „Rückgängig“ oder „Wiederholen“. */
+  const imVerlauf = useRef(false);
+  const verlaufStand = useRef<VerlaufStand>(verlauf);
+  const verlaufSchlange = useRef<Promise<unknown>>(Promise.resolve());
   const listenSchlange = useRef<Promise<unknown>>(Promise.resolve());
 
   const uebernehmeZustand = (n: ZustandNachricht) => {
@@ -123,6 +132,7 @@ function App({ pruefeZugang }: { pruefeZugang: () => Promise<void> }) {
         } else if (n.art === 'pegel') meldePegel(n.werte);
         else if (n.art === 'ausgaben') setAusgaben(n);
         else if (n.art === 'updates') setUpdates(n);
+        else if (n.art === 'verlauf') setVerlauf((verlaufStand.current = n));
         else if (n.art === 'notfall') setNotfall(n);
         else if (n.art === 'vorlagenfehler') melde(`Vorlage „${n.vorlage}“ (Ebene ${n.ebene}): ${n.text}`);
       }, setVerbunden),
@@ -162,7 +172,7 @@ function App({ pruefeZugang }: { pruefeZugang: () => Promise<void> }) {
     const alt = bekannt.current;
     const vorlagen = produktion?.vorlagen.filter((v) => v.vorlage) ?? [];
     bekannt.current = { produktion: produktionId, vorlagen: new Set(vorlagen.map((v) => v.id)) };
-    if (alt.produktion !== produktionId || importDateien || vorlagenDialog) return;
+    if (alt.produktion !== produktionId || importDateien || vorlagenDialog || imVerlauf.current) return;
     const neu = vorlagen.filter((v) => !alt.vorlagen.has(v.id));
     if (neu.length) melde(neu.length === 1 ? `Neue Vorlage: „${neu[0]!.vorlage!.name}“` : `${neu.length} neue Vorlagen.`, 'info');
   }, [produktionId, vorlagenStand]);
@@ -210,6 +220,7 @@ function App({ pruefeZugang }: { pruefeZugang: () => Promise<void> }) {
     const dienste: Dienste = {
       zustand,
       produktion,
+      ausgaben,
       versatz,
       medien,
       melde,
@@ -257,14 +268,19 @@ function App({ pruefeZugang }: { pruefeZugang: () => Promise<void> }) {
         setSeite('ton');
         setDialog('produktion');
       },
-      logosHochladen: async (dateien, id) => {
-        const bilder = await dienste.bilderHochladen(dateien, id);
-        if (!bilder.length) return 0;
+      logosHochladen: async (dateien, id, onStand) => {
+        const neu: Pick<ListenEintrag, 'name' | 'bild' | 'video'>[] = [];
+        for (const [i, datei] of dateien.entries()) {
+          if (istVideo(datei)) await tu(async () => void neu.push({ name: dateiStamm(datei.name), bild: '', video: await dienste.videoHochladen(datei, (a) => onStand?.((i + a) / dateien.length)) }));
+          else for (const b of await dienste.bilderHochladen([datei], id)) neu.push({ name: b.name, bild: b.pfad });
+          onStand?.((i + 1) / dateien.length);
+        }
+        if (!neu.length) return 0;
         const ok = await dienste.aendereListe(id, (l) => ({
-          name: l.name === 'sponsoren' ? 'Sponsoren' : l.name,
-          eintraege: [...l.eintraege, ...bilder.map((b) => ({ id: '', name: b.name, text: '', bild: b.pfad, aktiv: true }))],
+          name: { sponsoren: 'Sponsoren', werbung: 'Werbung' }[l.name] ?? l.name,
+          eintraege: [...l.eintraege, ...neu.map((b) => ({ id: '', text: '', aktiv: true, ...b }))],
         }));
-        return ok ? bilder.length : 0;
+        return ok ? neu.length : 0;
       },
       legeAusVorlagen: async (ids) => {
         const p = stand.current?.produktion;
@@ -302,14 +318,40 @@ function App({ pruefeZugang }: { pruefeZugang: () => Promise<void> }) {
     return dienste;
   }, [zustand, produktion, versatz, medien, melde, tu, fragen, ladeProduktionen]);
 
+  /** Einen Schritt zurück oder wieder vor. Danach ist zu sehen, was sich geändert hat. */
+  const geheImVerlauf = (richtung: Richtung) => {
+    // Wer schnell mehrmals drückt, geht auch mehrere Schritte.
+    verlaufSchlange.current = verlaufSchlange.current.then(() => einSchritt(richtung));
+  };
+  const einSchritt = async (richtung: Richtung) => {
+    imVerlauf.current = true;
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    await tu(async () => {
+      if (!(await sichereAlle())) return;
+      await listenSchlange.current;
+      await allesAngekommen();
+      if (!verlaufStand.current[richtung]) return;
+      const r = await senden<{ text: string; eintrag?: string; liste?: string; vorlage?: string }>(`/api/verlauf/${richtung}`);
+      vergissAlle();
+      if (r.eintrag) {
+        setWahl(r.eintrag);
+        setOrt(VORBEREITEN);
+      } else if (r.liste) d?.zeigeLogos(r.liste);
+      else if (r.vorlage) d?.zeigeVorlage(r.vorlage);
+      melde(`${richtung === 'zurueck' ? 'Rückgängig gemacht' : 'Wiederholt'}: ${r.text}`, 'info');
+    });
+    imVerlauf.current = false;
+  };
+  useVerlaufTasten(ort?.bereich === 'vorbereiten' && verbunden && !reserve, geheImVerlauf);
+
   // Dateien lassen sich überall ablegen. In der Ansicht "Logos" landen Bilder direkt in der offenen Liste.
   const ablegen = useRef<(dateien: File[]) => void>(() => {});
   ablegen.current = (dateien) => {
     if (!d || reserve || !verbunden || !dateien.length) return;
     const inLogos = ort?.bereich === 'vorbereiten' && ort.teil === 'logos' && liste && !liste.fehler.length;
-    if (inLogos && !importDateien && dateien.every((x) => /\.(png|jpe?g|svg|webp|gif|avif)$/i.test(x.name))) void d.logosHochladen(dateien, liste.id);
+    if (inLogos && !importDateien && dateien.every((x) => /\.(png|jpe?g|svg|webp|gif|avif)$/i.test(x.name) || (istVideo(x) && spieltVideos(d.produktion, liste.id)))) void d.logosHochladen(dateien, liste.id);
     else {
-      setVorlagenDialog((x) => (x?.art === 'claude' ? null : x));
+      setVorlagenDialog((x) => (x?.art === 'claude' || x?.art === 'uebernehmen' ? null : x));
       setImportDateien(dateien);
     }
   };
@@ -461,11 +503,12 @@ function App({ pruefeZugang }: { pruefeZugang: () => Promise<void> }) {
               </div>
               {teil === 'grafiken' && <GrafikListe wahl={eintrag?.id ?? null} onWahl={setWahl} onNeu={() => setDialog('grafik')} />}
               {teil === 'logos' && <ListenAuswahl wahl={liste?.id ?? null} onWahl={setListenWahl} />}
-              {teil === 'vorlagen' && <VorlagenListe wahl={vorlage?.id ?? null} onWahl={setVorlagenWahl} onNeu={() => setVorlagenDialog({ art: 'claude' })} />}
+              {teil === 'vorlagen' && <VorlagenListe wahl={vorlage?.id ?? null} onWahl={setVorlagenWahl} onNeu={() => setVorlagenDialog({ art: 'claude' })} onUebernehmen={() => setVorlagenDialog({ art: 'uebernehmen' })} />}
               <footer>
                 <button class="knopf still" onClick={() => setImportDateien([])}>
                   Importieren
                 </button>
+                <VerlaufKnoepfe stand={verlauf} onLos={geheImVerlauf} />
               </footer>
             </section>
             {teil === 'grafiken' &&
@@ -492,6 +535,9 @@ function App({ pruefeZugang }: { pruefeZugang: () => Promise<void> }) {
                       <div class="nebeneinander knoepfe">
                         <button class="knopf haupt" onClick={() => setVorlagenDialog({ art: 'claude' })}>
                           Mit Claude erstellen
+                        </button>
+                        <button class="knopf" onClick={() => setVorlagenDialog({ art: 'uebernehmen' })}>
+                          Aus anderer Produktion
                         </button>
                         <button class="knopf" onClick={() => setImportDateien([])}>
                           Importieren
@@ -520,7 +566,7 @@ function App({ pruefeZugang }: { pruefeZugang: () => Promise<void> }) {
               ) : (
                 <section class="leer">
                   <h1>Noch keine Vorlagen</h1>
-                  <p class="leise">Eine Vorlage ist das Aussehen einer Grafik, die Texte füllst du später aus. Lass dir eine von Claude bauen oder importiere, was du schon hast.</p>
+                  <p class="leise">Eine Vorlage ist das Aussehen einer Grafik, die Texte füllst du später aus. Lass dir eine von Claude bauen, hole sie aus einer anderen Produktion oder importiere, was du schon hast.</p>
                 </section>
               ))}
             {teil === 'logos' &&
@@ -560,6 +606,15 @@ function App({ pruefeZugang }: { pruefeZugang: () => Promise<void> }) {
           }}
         />
       )}
+      {d && vorlagenDialog?.art === 'uebernehmen' && (
+        <Uebernehmen
+          onZu={() => setVorlagenDialog(null)}
+          onFertig={(ids) => {
+            setVorlagenDialog(null);
+            d.zeigeVorlage(ids[0]!);
+          }}
+        />
+      )}
       {d && (vorlagenDialog?.art === 'einrichten' || vorlagenDialog?.art === 'video') && (
         <VorlageAnlegen
           key={vorlagenDialog.vorlage ?? 'neu'}
@@ -591,9 +646,9 @@ function App({ pruefeZugang }: { pruefeZugang: () => Promise<void> }) {
           onWahl={async (id) => {
             if (d ? await d.waehleProduktion(id) : await tu(() => senden('/api/sendung/produktion', { id }))) setDialog(null);
           }}
-          onAnlegen={async (name, aufloesung) => {
+          onAnlegen={async (name, aufloesung, art, ordner) => {
             if (anzahl > 0 && !(await fragen({ titel: 'Jetzt anlegen?', text: 'Die neue Produktion wird sofort geöffnet. Dabei verschwinden alle Grafiken von der Sendung.', ja: 'Anlegen, alles ausblenden' }))) return;
-            await senden('/api/produktionen', { name, aufloesung });
+            await senden('/api/produktionen', { name, aufloesung, art, ordner: ordner ?? undefined });
             setDialog(null);
             setOrt(VORBEREITEN);
           }}
@@ -610,7 +665,23 @@ function App({ pruefeZugang }: { pruefeZugang: () => Promise<void> }) {
               melde(archiviert ? `„${p.name}“ liegt jetzt im Archiv.` : `„${p.name}“ ist wieder in der Liste.`, 'info');
             })
           }
+          zieht={umzug}
+          onOrte={() => void ladeProduktionen()}
+          onVerschieben={async (p, ordner) => {
+            setUmzug(p.name);
+            await tu(async () => {
+              await senden(`/api/produktionen/${encodeURIComponent(p.id)}/verschieben`, { ordner });
+              melde(`„${p.name}“ ist verschoben.`, 'info');
+            });
+            await ladeProduktionen();
+            setUmzug(null);
+          }}
           onLoeschen={async (p) => {
+            if (p.fehlt) {
+              if (!(await fragen({ titel: `„${p.name}“ aus der Liste nehmen?`, text: `Ihr Ordner in „${p.ordner}“ ist gerade nicht erreichbar. Die Dateien dort bleiben unverändert.`, ja: 'Aus der Liste nehmen' }))) return;
+              await tu(() => loeschen(`/api/produktionen/${encodeURIComponent(p.id)}`));
+              return void ladeProduktionen();
+            }
             const text = info?.papierkorb
               ? 'Alle Grafiken, Vorlagen, Bilder und Videos dieser Produktion kommen in den Papierkorb des Grafik-PCs.'
               : 'Alle Grafiken, Vorlagen, Bilder und Videos dieser Produktion werden gelöscht. Das lässt sich nicht rückgängig machen.';
@@ -641,7 +712,7 @@ function App({ pruefeZugang }: { pruefeZugang: () => Promise<void> }) {
   );
 }
 
-function VorlageAnlegen({ auftrag, ...rest }: { auftrag: Exclude<VorlagenDialog, { art: 'claude' }>; onZu: () => void; onFertig: (id: string) => void }) {
+function VorlageAnlegen({ auftrag, ...rest }: { auftrag: Exclude<VorlagenDialog, { art: 'claude' | 'uebernehmen' }>; onZu: () => void; onFertig: (id: string) => void }) {
   return auftrag.art === 'einrichten' ? <Einrichten id={auftrag.vorlage} {...rest} /> : <VideoDialog dateien={auftrag.dateien} vorlage={auftrag.vorlage} {...rest} />;
 }
 

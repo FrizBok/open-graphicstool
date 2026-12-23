@@ -48,6 +48,14 @@ test('Videodateien: Länge, Größe, Ton und verständliche Fehler', async () =>
   const halb = path.join(t.pfad, 'halb.mp4');
   await fs.writeFile(halb, (await fs.readFile(path.join(DATEN, 'maz.mp4'))).subarray(0, 3000));
   assert.match((await untersucheVideo(halb)).fehler, /nicht vollständig/);
+  // Dieselben drei Sekunden, aber mit 15 MB: Das Ende einer MP4-Datei darf Daten enthalten, die niemand braucht.
+  const frei = Buffer.alloc(15_000_000);
+  frei.writeUInt32BE(frei.length, 0);
+  frei.write('free', 4);
+  await fs.writeFile(halb, Buffer.concat([await fs.readFile(path.join(DATEN, 'maz.mp4')), frei]));
+  const schwer = await untersucheVideo(halb);
+  assert.equal(schwer.fehler, '');
+  assert.match(schwer.hinweis, /40 Mbit\/s.*Ton/);
   await fs.writeFile(halb, '');
   assert.match((await untersucheVideo(halb)).fehler, /nicht vollständig/);
   await t.weg();

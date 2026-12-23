@@ -13,7 +13,7 @@ import type { Duplex } from 'node:stream';
 import { Readable } from 'node:stream';
 import { WebSocket, WebSocketServer } from 'ws';
 import { EingabeFehler } from './fehler.ts';
-import { Kopie, type FernDatei, type KopieQuelle } from './kopie.ts';
+import { Kopie, NichtDa, type FernDatei, type KopieQuelle } from './kopie.ts';
 import { STANDARD_PORT } from './orte.ts';
 import type { Ausweich, EbeneZustand, KopieStand, NotfallStand, Rolle, RolleAntwort, ZugriffEinstellung } from './typen.ts';
 import { verschiebeAblauf, verschiebeEbenen } from './zeitversatz.ts';
@@ -56,7 +56,12 @@ type VonReserve = { art: 'hallo'; port: number; wer: Vorstellung } | { art: 'zei
 export interface NotfallUmfeld {
   version: string;
   name: string;
+  /** Der ursprüngliche Ordner der Produktionen, daneben liegen die Sicherungen. */
   ordner: string;
+  /** Ordner einer einzelnen Produktion. */
+  wo(produktion: string): string;
+  /** Die Kopie einer gelöschten Produktion ist weg. */
+  weggeraeumt(produktion: string): Promise<void>;
   port(): number;
   /** Adressen dieses PCs im Netzwerk, ohne Port. */
   adressen(): string[];
@@ -507,6 +512,8 @@ export class Notfall {
     this.#gemeldet = null;
     const kopie = new Kopie(this.#u.ordner, this.#quelle(p), {
       wandleAblauf: (inhalt) => verschiebeAblauf(inhalt, -(this.#versatz ?? 0)),
+      wo: (id) => this.#u.wo(id),
+      weggeraeumt: (id) => this.#u.weggeraeumt(id),
       fertig: (id) => this.#u.dateienDa(id),
       geaendert: () => this.#kopie === kopie && this.#meldeKopie(),
     });
@@ -538,6 +545,7 @@ export class Notfall {
         if (signal.aborted && !(e instanceof DOMException && e.name === 'TimeoutError')) throw e;
         throw new Error(`„${p.name}“ antwortet nicht.`);
       }
+      if (res.status === 503) throw new NichtDa(`Eine Produktion ist auf „${p.name}“ gerade nicht erreichbar.`);
       if (!res.ok) throw new Error(`„${p.name}“ gibt eine Datei nicht her (Fehler ${res.status}).`);
       return res;
     };

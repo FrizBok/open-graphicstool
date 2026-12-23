@@ -190,6 +190,43 @@ test('Hängt ein Video beim Start, ist es eine Sekunde später wieder an der ric
   for (const s of seiten) await s.context().close();
 });
 
+test('Braucht der Browser lange für einen Sprung, springt das Video einmal und nicht immer wieder', async () => {
+  const seite = await neueSeite();
+  // Ein 4K-Video braucht in OBS für jeden Sprung mehrere Sekunden, hier sind es 700 ms.
+  await seite.addInitScript(() => {
+    const { prototype } = HTMLMediaElement;
+    const stelle = Object.getOwnPropertyDescriptor(prototype, 'currentTime')!;
+    const springt = Object.getOwnPropertyDescriptor(prototype, 'seeking')!;
+    const wartend = new WeakSet<HTMLMediaElement>();
+    Object.assign(window, { spruenge: 0 });
+    Object.defineProperty(prototype, 'seeking', { get(this: HTMLMediaElement) { return wartend.has(this) || springt.get!.call(this); } });
+    Object.defineProperty(prototype, 'currentTime', {
+      get(this: HTMLMediaElement) { return stelle.get!.call(this) as number; },
+      set(this: HTMLMediaElement, ziel: number) {
+        (window as unknown as { spruenge: number }).spruenge++;
+        wartend.add(this);
+        setTimeout(() => (wartend.delete(this), stelle.set!.call(this, ziel)), 700);
+      },
+    });
+  });
+  await seite.goto(`${server.url}/ausgabe`);
+  await zeige({ ende: 'schleife' });
+  await bis(async () => !(await film(seite)).steht);
+  await warte(1000);
+  const spruenge = () => mazRahmen(seite)!.evaluate(() => (window as unknown as { spruenge: number }).spruenge);
+  const vorher = await spruenge();
+  await bediene('springen', { plus: 1.2 });
+  await warte(3500);
+  assert.equal((await spruenge()) - vorher, 1);
+  // Wer noch einmal springt, bekommt den Sprung sofort, auch wenn der vorige noch läuft.
+  await bediene('springen', { plus: 1.2 });
+  await warte(200);
+  await bediene('springen', { plus: 1.2 });
+  await warte(200);
+  assert.equal((await spruenge()) - vorher, 3);
+  await seite.context().close();
+});
+
 test('Ton: Schalter für OBS und vMix, Lautstärke, Vorschau immer stumm', async () => {
   const pegel: number[] = [];
   const ws = new WebSocket(`${server.url.replace('http', 'ws')}/ws?bedienung`);
@@ -315,6 +352,25 @@ test('Bedienung: MAZ importieren, vorbereiten und in Live bedienen', async () =>
   await ui.context().close();
   assert.deepEqual(fehler, []);
   assert.deepEqual(nachAussen, []);
+});
+
+test('Live warnt, wenn der Ton einer MAZ nirgends ankommt', async () => {
+  const ui = await (await kontext({ width: 1440, height: 900 })).newPage();
+  ui.setDefaultTimeout(8000);
+  await ui.goto(`${server.url}/#live`);
+  await zeige({ ende: 'schleife' });
+  await ui.getByText('Zu hören über OBS und vMix.').waitFor();
+  // Das Sendebild in „Live“ ist stumm und zählt nicht als OBS.
+  const adresse = obs.url();
+  await obs.goto('about:blank');
+  await ui.getByText('Der Ton ist gerade nirgends zu hören.').waitFor();
+  await ui.getByRole('button', { name: 'Tonausgang wählen' }).click();
+  await ui.getByLabel(/^OBS und vMix/).waitFor();
+  await ui.getByRole('button', { name: 'Schließen' }).click();
+  await obs.goto(adresse);
+  await ui.getByText('Zu hören über OBS und vMix.').waitFor();
+  await aus();
+  await ui.context().close();
 });
 
 test('Tonmeter: links und rechts getrennt, in Vorbereiten auch stumm, Warnung bei Übersteuerung', async () => {

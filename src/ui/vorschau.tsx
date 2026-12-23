@@ -6,7 +6,7 @@ import type { Felddaten, Vorlage } from '../kern/typen.ts';
 import { MAZ_ID } from '../kern/maz.ts';
 import { stelleUhren } from '../kern/uhr.ts';
 import { useDienste } from './dienste.ts';
-import { videoVon, vorlageVon } from './helfer.ts';
+import { istUhrfeld, videoVon, vorlageVon } from './helfer.ts';
 
 export type Fenster = Window & Partial<Record<'update' | 'play' | 'stop' | 'next' | 'sofort', (daten?: string) => unknown>>;
 
@@ -79,7 +79,7 @@ function textAmRand(fenster: Window, texte: string[]): boolean {
 }
 
 /** Fehlt einer vorbereiteten Grafik die Uhr, gilt wie auf Sendung und im Formular die Einstellung aus der Vorlage. */
-const uhrBeispiele = (v: Vorlage): Felddaten => Object.fromEntries(v.felder.filter((f) => f.typ === 'uhr').map((f) => [f.id, f.beispiel]));
+const uhrBeispiele = (v: Vorlage): Felddaten => Object.fromEntries(v.felder.filter(istUhrfeld).map((f) => [f.id, f.beispiel]));
 
 // ----- Bild -----
 

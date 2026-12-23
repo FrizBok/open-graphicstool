@@ -22,9 +22,12 @@
   .funktion { font-size: 28px; line-height: 1.25; color: #d6d1c8; margin-top: 10px; }
   .ohne-bezeichnung .bezeichnung, .ohne-funktion .funktion { display: none; }
 
-  /* Ausblenden: alles gemeinsam und schnell. */
-  .karte { opacity: 0; transform: translateY(36px); transition: opacity .3s ease-in, transform .35s ease-in; }
-  .bezeichnung, .name, .funktion { opacity: 0; transform: translateY(18px); transition: opacity .2s ease-in, transform .3s ease-in; }
+  /* Ausblenden: das Einblenden rückwärts. Die Zeilen gehen von unten nach oben, die Fläche sinkt weich hinterher.
+     Die Bewegung dauert länger als das Verblassen, so bleibt nichts sichtbar stehen. */
+  .karte { opacity: 0; transform: translateY(36px); transition: opacity .4s cubic-bezier(.4, 0, .6, 1) .18s, transform .7s cubic-bezier(.5, 0, .6, 1); }
+  .bezeichnung, .name, .funktion { opacity: 0; transform: translateY(18px); transition: opacity .35s cubic-bezier(.4, 0, .6, 1), transform .6s cubic-bezier(.5, 0, .6, 1); }
+  .name { transition-delay: .05s; }
+  .bezeichnung { transition-delay: .1s; }
   /* Einblenden: zuerst die Fläche, dann die Zeilen. */
   .an .karte { opacity: 1; transform: none; transition: opacity .35s ease-out, transform .6s cubic-bezier(.2, .8, .2, 1); }
   .an .bezeichnung, .an .name, .an .funktion { opacity: 1; transform: none; transition: opacity .4s ease-out .12s, transform .6s cubic-bezier(.2, .8, .2, 1) .12s; }

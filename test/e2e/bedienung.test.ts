@@ -121,7 +121,7 @@ test('Ablauf: Leertaste schaltet weiter, Grafiken außerhalb des Ablaufs bleiben
   await lege('vollbild-titel', { ueberschrift: 'Zwei' });
   await lege('spielstand', {}, { name: 'Dauergast', imAblauf: false });
   await ui.goto(server.url + '/#ablauf');
-  await ui.locator('.jederzeit').getByRole('button', { name: 'Dauergast' }).click();
+  await ui.locator('.jederzeit').getByRole('button', { name: 'Dauergast', exact: true }).click();
   await bis(async () => (await stand()).ebenen.length === 1);
   const namen = async () => (await stand()).ebenen.map((e) => e.vorlage).sort().join();
   await ui.keyboard.press('Space');
@@ -162,6 +162,61 @@ test('Schnellknöpfe: Punkte zählen und Countdown stellen', async () => {
     await bis(async () => (await uhr()).dauer === 1800 && (await uhr()).ziel! > Date.now() + 1790_000);
     await pause.getByRole('button', { name: 'Anhalten' }).click();
     await bis(async () => (await uhr()).ziel === null);
+  } finally {
+    await befehl(server, '/api/sendung/aus');
+    await fs.rm(ordner, { recursive: true });
+    await befehl(server, '/api/sendung/neu-einlesen');
+  }
+});
+
+test('in Live eine Grafik ändern, bevor sie auf Sendung geht', async () => {
+  const ordner = path.join(t.pfad, 'Produktionen', 'Beispiel-Produktion', 'vorlagen', 'start');
+  await fs.mkdir(ordner);
+  const felder = [
+    { id: 'zeile1', typ: 'text', label: 'Zeile 1', beispiel: 'Tagung' },
+    { id: 'zeile2', typ: 'text', label: 'Zeile 2', beispiel: 'Saal' },
+    { id: 'zeit', typ: 'uhr', label: 'Beginn (HH:MM, leer = ohne)', beispiel: '09:00' },
+    { id: 'anzeige', typ: 'auswahl', label: 'Anzeige des Countdowns', optionen: [{ wert: 'beides', label: 'Uhrzeit und Countdown' }, { wert: 'uhrzeit', label: 'Nur Uhrzeit' }, { wert: 'countdown', label: 'Nur Countdown' }] },
+    { id: 'noch', typ: 'text', label: 'Wort vor dem Countdown', beispiel: 'noch' },
+    { id: 'sponsoren_text', typ: 'text', label: 'Zeile über den Logos', beispiel: 'Unterstützt von' },
+    { id: 'sponsoren', typ: 'liste', label: 'Sponsoren' },
+  ];
+  await fs.writeFile(path.join(ordner, 'vorlage.json'), JSON.stringify({ format: 1, name: 'Startbild', ebene: 3, aufloesung: { breite: 1920, hoehe: 1080 }, felder }));
+  await fs.writeFile(path.join(ordner, 'index.html'), '<script>window.update = window.play = window.stop = () => {};</script>');
+  await befehl(server, '/api/sendung/neu-einlesen');
+  try {
+    await lege('start', { zeile1: 'Tagung', zeile2: 'Saal', noch: 'noch', anzeige: 'beides' });
+    const daten = async () => (await stand()).produktion!.eintraege[0]!.daten as unknown as { zeile1: string; zeit: { uhrzeit: string } };
+    await ui.goto(server.url + '/#live');
+    const stift = ui.getByRole('button', { name: 'Startbild bearbeiten' });
+    const vorab = ui.getByRole('region', { name: 'Vor dem Einblenden ändern' });
+    await stift.click();
+    await vorab.getByRole('button', { name: '5 Minuten später' }).click();
+    await bis(async () => (await daten()).zeit.uhrzeit === '09:05');
+
+    // Nur die erste Gruppe ist offen, zugeklappt steht der Inhalt darunter.
+    await vorab.getByLabel('Zeile 1').fill('Kongress');
+    await vorab.getByText('09:05, Uhrzeit und Countdown').click();
+    await vorab.getByLabel('Beginn').fill('10:30');
+    await vorab.getByLabel('Wort vor dem Countdown').waitFor();
+    await vorab.getByLabel('Anzeige des Countdowns').selectOption('uhrzeit');
+    await vorab.getByLabel('Wort vor dem Countdown').waitFor({ state: 'detached' });
+    await bis(async () => (await daten()).zeit.uhrzeit === '10:30' && (await daten()).zeile1 === 'Kongress');
+    assert.equal((await stand()).ebenen.length, 0, 'Ändern bringt nichts auf Sendung');
+
+    // Einblenden nimmt auch mit, was gerade erst getippt ist.
+    await vorab.getByLabel('Zeile 1').fill('Letzte Fassung');
+    await vorab.getByRole('button', { name: 'Einblenden' }).click();
+    await bis(async () => (await stand()).ebenen[0]?.daten.zeile1 === 'Letzte Fassung');
+    await vorab.waitFor({ state: 'detached' });
+
+    // Läuft die Grafik, öffnet der Stift ihr Formular bei „Auf Sendung“. Dort gilt weiter „Übernehmen“.
+    await stift.click();
+    await ui.locator('.lauf').getByRole('button', { name: 'Übernehmen' }).waitFor();
+    await ui.locator('.lauf').getByRole('button', { name: 'Ausblenden' }).click();
+    await bis(async () => (await stand()).ebenen.length === 0);
+    await ui.getByText('Gerade ist nichts eingeblendet.').waitFor();
+    assert.equal(await vorab.count(), 0, 'nach dem Ausblenden geht nichts von selbst auf');
   } finally {
     await befehl(server, '/api/sendung/aus');
     await fs.rm(ordner, { recursive: true });

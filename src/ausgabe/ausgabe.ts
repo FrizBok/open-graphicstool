@@ -141,7 +141,7 @@ function merkeVersatz(serverZeit: number): void {
   if (uhrVersatz === null || Math.abs(neu - uhrVersatz) > 500) uhrVersatz = neu;
 }
 
-const datenJson = (e: EbeneAusgabe) => datenFuerVorlage(produktion, e.vorlage, e.daten, e.maz ? mazVersatz : uhrVersatz ?? 0, e.maz);
+const datenJson = (e: EbeneAusgabe) => datenFuerVorlage(produktion, e.vorlage, e.daten, e.maz ? mazVersatz : uhrVersatz ?? 0, e.maz, e.spot, mazVersatz);
 
 // ----- Ebenen ein- und ausblenden -----
 
@@ -357,7 +357,7 @@ function empfange(n: ZustandNachricht): void {
 
 let wartezeit = 500;
 function verbinden(): void {
-  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws${vorschau ? '?vorschau' : ''}`);
+  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?${vorschau ? 'vorschau' : `ton=${tonSeite()}`}`);
   verbindung = ws;
   let letzte = 0;
   let zu = false;

@@ -59,6 +59,7 @@ export const BEIGABEN = {
   format: path.join(WURZEL, 'docs', 'vorlagenformat.md'),
   schrift: path.join(BEISPIELE, 'bauchbinde', 'schrift'),
   video: path.join(WURZEL, 'src', 'beigaben', 'video'),
+  arten: path.join(WURZEL, 'vorlagen-arten'),
 };
 
 /** Netzwerkkabel zu einem Port: `ziehe` friert alles ein, so wie ein Stromausfall, ohne dass sich jemand abmeldet. */

@@ -13,13 +13,16 @@ import { hatSchritte, Vorschau, type Fenster } from './vorschau.tsx';
 
 const zustandText = (v: VorlagenInfo) => (v.einrichten ? 'Noch einrichten' : !v.vorlage ? 'Hat Fehler' : v.warnungen.length ? (v.warnungen.length === 1 ? '1 Hinweis' : `${v.warnungen.length} Hinweise`) : '');
 
-export function VorlagenListe({ wahl, onWahl, onNeu }: { wahl: string | null; onWahl: (id: string) => void; onNeu: () => void }) {
+export function VorlagenListe({ wahl, onWahl, onNeu, onUebernehmen }: { wahl: string | null; onWahl: (id: string) => void; onNeu: () => void; onUebernehmen: () => void }) {
   const { produktion } = useDienste();
   return (
     <>
-      <header>
+      <header class="gestapelt">
         <button class="knopf voll" onClick={onNeu}>
           Mit Claude erstellen
+        </button>
+        <button class="knopf voll" onClick={onUebernehmen}>
+          Aus anderer Produktion
         </button>
       </header>
       <div class="rolle vorlagenwahl">
@@ -75,7 +78,7 @@ export function VorlagenAnsicht({ info, onClaude, onEinrichten, onVideo, onGrafi
   const kopiere = () => void kopieren(meldungFuerClaude(vorlage?.name ?? info.id, meldungen)).then((ok) => melde(ok ? 'Kopiert. Füge den Text bei Claude ein.' : 'Kopieren hat nicht geklappt.', ok ? 'info' : 'fehler'));
   const loesche = async () => {
     const text = nutzer ? `${nutzer === 1 ? 'Eine vorbereitete Grafik benutzt' : `${nutzer} vorbereitete Grafiken benutzen`} diese Vorlage und ${nutzer === 1 ? 'lässt' : 'lassen'} sich danach nicht mehr zeigen.` : 'Keine vorbereitete Grafik benutzt sie.';
-    if (await fragen({ titel: `Vorlage „${vorlage?.name ?? info.id}“ löschen?`, text: `${text} Das lässt sich nicht rückgängig machen.`, ja: 'Löschen' })) await tu(() => loeschen(`/api/vorlagen/${encodeURIComponent(info.id)}`));
+    if (await fragen({ titel: `Vorlage „${vorlage?.name ?? info.id}“ löschen?`, text: `${text} Mit „Rückgängig“ holst du sie zurück, solange das Programm läuft.`, ja: 'Löschen' })) await tu(() => loeschen(`/api/vorlagen/${encodeURIComponent(info.id)}`));
   };
 
   return (

@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Maps</title>
+<link rel="stylesheet" href="schrift/schrift.css">
+<style>
+/*BASIS*/
+
+  .inhalt { position: absolute; left: 112px; right: 112px; top: 104px; bottom: 104px; display: flex; flex-direction: column; justify-content: space-between; }
+  #titel { font-weight: 700; line-height: 1.15; letter-spacing: -.035em; }
+  #teams { font-size: 40px; line-height: 1.3; color: var(--akzent); font-weight: 600; margin-top: 10px; }
+  .zeile { display: flex; align-items: center; height: var(--h, 120px); border-top: 1px solid rgba(242, 239, 233, .2); }
+  .zeile span { flex: 1; font-weight: 600; font-size: 52px; line-height: 1.25; letter-spacing: -.02em; }
+  .zeile b { flex: none; width: 260px; text-align: right; font: 600 52px 'JetBrains Mono', monospace; }
+  .zeile em { flex: none; width: 420px; text-align: right; font-style: normal; font-size: 36px; line-height: 1.3; color: var(--akzent); }
+  .offen span { color: #c9c4bb; }
+</style>
+</head>
+<body>
+<div id="wurzel">
+  <div class="tafel"></div>
+  <div class="inhalt">
+    <div>
+      <div class="teil kurz" id="titel" style="--n: 2"></div>
+      <div class="teil kurz" id="teams" style="--n: 3"></div>
+    </div>
+    <div class="teil" id="maps" style="--n: 4"></div>
+  </div>
+</div>
+<script>
+//BASIS
+function zeichne() {
+  setze('titel', daten.titel, 120, 60);
+  setze('teams', [daten.heim, daten.gast].filter((x) => String(x || '').trim()).join(' gegen '));
+  $('maps').textContent = '';
+  const liste = zeilen(daten.maps).slice(0, 7);
+  $('maps').style.setProperty('--h', Math.min(120, Math.floor(620 / Math.max(1, liste.length))) + 'px');
+  for (const zeile of liste) {
+    const [map, ergebnis] = zeile.split('|').map((x) => x.trim());
+    const m = /^(\d+)\s*[:-]\s*(\d+)$/.exec(ergebnis || '');
+    const el = $('maps').appendChild(document.createElement('div'));
+    el.className = 'zeile' + (m ? '' : ' offen');
+    const name = el.appendChild(document.createElement('span'));
+    name.className = 'kurz';
+    name.textContent = map;
+    const sieger = el.appendChild(document.createElement('em'));
+    sieger.className = 'kurz';
+    sieger.textContent = m && m[1] !== m[2] ? String((Number(m[1]) > Number(m[2]) ? daten.heim : daten.gast) || '') : '';
+    el.appendChild(document.createElement('b')).textContent = m ? m[1] + ':' + m[2] : '';
+  }
+}
+</script>
+</body>
+</html>

@@ -1,17 +1,17 @@
 // Bereich "Vorbereiten": Liste der Grafiken, große Vorschau und Formular.
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { MAZ_ID } from '../kern/maz.ts';
-import { MAX_EBENE, MAX_STANDZEIT, type Eintrag, type Felddaten, type Feldwert } from '../kern/typen.ts';
+import { MAX_EBENE, MAX_STANDZEIT, type Eintrag } from '../kern/typen.ts';
 import { useDienste } from './dienste.ts';
-import { Felder, Kommit, type UhrEinstellung } from './felder.tsx';
+import { eintragPfad, useEntwurf } from './entwurf.ts';
+import { Felder, Kommit } from './felder.tsx';
 import { GRUPPEN, aufloesungText, formularwerte, gleicherInhalt, gruppeAus, passtZurSuche, titelAusDaten, titelVon, unterzeile, vorlageVon } from './helfer.ts';
 import { MazVorschau } from './maz.tsx';
 import { aendern, loeschen, senden } from './verbindung.ts';
 import { Vorschau } from './vorschau.tsx';
 
 const TASTEN = [...'1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
-const pfad = (id: string) => `/api/eintraege/${encodeURIComponent(id)}`;
 
 // ----- Liste links -----
 
@@ -31,7 +31,7 @@ export function GrafikListe({ wahl, onWahl, onNeu }: { wahl: string | null; onWa
     ohne.splice(ohne.indexOf(nach.id) + (nach.danach ? 1 : 0), 0, id);
     const imAblauf = alle.find((e) => e.id === nach.id)?.imAblauf;
     void tu(async () => {
-      if (imAblauf !== undefined && imAblauf !== alle.find((e) => e.id === id)?.imAblauf) await aendern(pfad(id), { imAblauf });
+      if (imAblauf !== undefined && imAblauf !== alle.find((e) => e.id === id)?.imAblauf) await aendern(eintragPfad(id), { imAblauf });
       await aendern('/api/eintraege/reihenfolge', { ids: ohne });
     });
   };
@@ -117,23 +117,11 @@ export function Bearbeiten({ eintrag, frisch, onWahl }: { eintrag: Eintrag; fris
   const { produktion, zustand, tu, merkeEintrag } = useDienste();
   const vorlage = vorlageVon(produktion, eintrag.vorlage);
   const info = produktion.vorlagen.find((v) => v.id === eintrag.vorlage);
-  /** Was gerade im Formular steht und den gespeicherten Stand überdeckt, bis das Feld verlassen ist. */
-  const [offen, setOffen] = useState<Felddaten>({});
-  const ungesichert = useRef<Felddaten>({});
-  const timer = useRef<ReturnType<typeof setTimeout>>();
+  const entwurf = useEntwurf(eintrag);
+  const { sichern, setzeFeld, setzeUhr, feldVerlassen } = entwurf;
   const formular = useRef<HTMLDivElement>(null);
   const [loeschText, setLoeschText] = useState('Löschen');
 
-  const sichern = async (): Promise<boolean> => {
-    clearTimeout(timer.current);
-    const daten = ungesichert.current;
-    if (!Object.keys(daten).length) return true;
-    ungesichert.current = {};
-    const ok = await tu(async () => merkeEintrag(await aendern<Eintrag>(pfad(eintrag.id), { daten })));
-    if (!ok) ungesichert.current = { ...daten, ...ungesichert.current };
-    return ok;
-  };
-  useEffect(() => () => void sichern(), []);
   // Vor dem ersten Bild, damit der Cursor nicht aus einem Feld springt, in das man schon geklickt hat.
   useLayoutEffect(() => {
     if (!frisch) return;
@@ -142,19 +130,9 @@ export function Bearbeiten({ eintrag, frisch, onWahl }: { eintrag: Eintrag; fris
     erstes?.select();
   }, [frisch]);
 
-  const setzeFeld = (id: string, w: Feldwert) => {
-    ungesichert.current = { ...ungesichert.current, [id]: w };
-    setOffen((o) => ({ ...o, [id]: w }));
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => void sichern(), 400);
-  };
-  const feldVerlassen = async () => {
-    if (await sichern()) setOffen((o) => Object.fromEntries(Object.entries(o).filter(([id]) => id in ungesichert.current)));
-  };
-  const setzeUhr = (feld: string, w: UhrEinstellung) => void tu(() => senden('/api/uhr', { eintrag: eintrag.id, feld, aktion: 'setzen', ...w }));
-  const setze = (roh: Record<string, unknown>) => void tu(async () => merkeEintrag(await aendern<Eintrag>(pfad(eintrag.id), roh)));
+  const setze = (roh: Record<string, unknown>) => void tu(async () => merkeEintrag(await aendern<Eintrag>(eintragPfad(eintrag.id), roh)));
 
-  const daten = vorlage ? formularwerte(vorlage.felder, { ...eintrag.daten, ...offen }) : eintrag.daten;
+  const daten = vorlage ? formularwerte(vorlage.felder, entwurf.daten) : eintrag.daten;
   const titel = titelVon({ ...eintrag, daten }, vorlage);
   const laufend = zustand.ebenen.find((e) => e.eintrag === eintrag.id);
   const geaendert = !!laufend && !!vorlage && !gleicherInhalt(vorlage.felder, daten, laufend.daten);
@@ -170,16 +148,16 @@ export function Bearbeiten({ eintrag, frisch, onWahl }: { eintrag: Eintrag; fris
     };
     if (laufend) return kurz('Erst ausblenden');
     if (loeschText !== 'Wirklich löschen?') return kurz('Wirklich löschen?');
-    ungesichert.current = {};
+    entwurf.verwirf();
     const i = produktion.eintraege.indexOf(eintrag);
     const danach = produktion.eintraege[i + 1] ?? produktion.eintraege[i - 1];
     void tu(async () => {
-      await loeschen(pfad(eintrag.id));
+      await loeschen(eintragPfad(eintrag.id));
       onWahl(danach?.id ?? null);
     });
   };
   const dupliziere = async () => {
-    if (await sichern()) await tu(async () => onWahl((await senden<{ id: string }>(`${pfad(eintrag.id)}/duplizieren`)).id));
+    if (await sichern()) await tu(async () => onWahl((await senden<{ id: string }>(`${eintragPfad(eintrag.id)}/duplizieren`)).id));
   };
 
   return (
@@ -231,7 +209,7 @@ export function Bearbeiten({ eintrag, frisch, onWahl }: { eintrag: Eintrag; fris
 
       <section class="form" aria-label="Inhalt">
         <div class="felder" ref={formular} onFocusOut={() => void feldVerlassen()}>
-          {vorlage && <Felder vorlage={vorlage} daten={{ ...eintrag.daten, ...offen }} kennung="feld" onFeld={setzeFeld} onUhr={setzeUhr} />}
+          {vorlage && <Felder vorlage={vorlage} daten={entwurf.daten} kennung="feld" onFeld={setzeFeld} onUhr={setzeUhr} />}
           {laufend && vorlage?.felder.some((f) => f.typ === 'uhr') && <p class="leise klein">Eine neue Zeit gilt sofort auch auf Sendung.</p>}
           <details>
             <summary>Weitere Einstellungen</summary>

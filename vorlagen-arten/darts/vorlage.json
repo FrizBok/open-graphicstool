@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "name": "Spielstand Darts",
+  "beschreibung": "Rest, Legs und Sätze oben links, der Pfeil zeigt, wer wirft.",
+  "ebene": 1,
+  "aufloesung": { "breite": 1920, "hoehe": 1080 },
+  "ausblendDauer": 600,
+  "felder": [
+    {"id": "heim", "typ": "text", "label": "Spieler oben", "beispiel": "Spieler 1", "gemeinsam": "heim"},
+    {"id": "gast", "typ": "text", "label": "Spieler unten", "beispiel": "Spieler 2", "gemeinsam": "gast"},
+    {"id": "info", "typ": "text", "label": "Zeile darüber (leer = ohne)", "beispiel": ""},
+    {"id": "spiel", "typ": "darts", "label": "Darts", "spieler": ["heim", "gast"]},
+    {"id": "akzent", "typ": "farbe", "label": "Akzentfarbe", "gruppe": "Gestaltung", "beispiel": "#2fd4ec"}
+  ]
+}

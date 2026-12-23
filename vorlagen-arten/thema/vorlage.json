@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "name": "Thema",
+  "beschreibung": "Worum es gerade geht, dauerhaft oben links.",
+  "ebene": 1,
+  "aufloesung": { "breite": 1920, "hoehe": 1080 },
+  "ausblendDauer": 600,
+  "felder": [
+    {"id": "oben", "typ": "text", "label": "Wort davor (leer = ohne)", "beispiel": "Thema"},
+    {"id": "text", "typ": "text", "label": "Thema", "beispiel": "Wie geht es weiter?"},
+    {"id": "akzent", "typ": "farbe", "label": "Akzentfarbe", "gruppe": "Gestaltung", "beispiel": "#2fd4ec"}
+  ]
+}

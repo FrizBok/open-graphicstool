@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "name": "Spielstand E-Sport",
+  "beschreibung": "Teams, Stand der laufenden Map und gewonnene Maps oben in der Mitte.",
+  "ebene": 1,
+  "aufloesung": { "breite": 1920, "hoehe": 1080 },
+  "ausblendDauer": 600,
+  "felder": [
+    {"id": "heim", "typ": "text", "label": "Team links", "beispiel": "TEAM A", "gemeinsam": "heim"},
+    {"id": "gast", "typ": "text", "label": "Team rechts", "beispiel": "TEAM B", "gemeinsam": "gast"},
+    {"id": "heimPunkte", "typ": "zahl", "label": "Runden links", "min": 0, "schritt": 1, "beispiel": 0, "knoepfe": {"minus": "−1", "plus": "+1"}, "gemeinsam": "heimpunkte"},
+    {"id": "gastPunkte", "typ": "zahl", "label": "Runden rechts", "min": 0, "schritt": 1, "beispiel": 0, "knoepfe": {"minus": "−1", "plus": "+1"}, "gemeinsam": "gastpunkte"},
+    {"id": "heimMaps", "typ": "zahl", "label": "Maps links", "min": 0, "schritt": 1, "beispiel": 0, "knoepfe": {"minus": "−1", "plus": "Map gewonnen"}, "dabeiNull": ["heimPunkte", "gastPunkte"], "gemeinsam": "heimmaps"},
+    {"id": "gastMaps", "typ": "zahl", "label": "Maps rechts", "min": 0, "schritt": 1, "beispiel": 0, "knoepfe": {"minus": "−1", "plus": "Map gewonnen"}, "dabeiNull": ["heimPunkte", "gastPunkte"], "gemeinsam": "gastmaps"},
+    {"id": "bestof", "typ": "auswahl", "label": "Modus", "optionen": [{"wert": "1", "label": "Best of 1"}, {"wert": "3", "label": "Best of 3"}, {"wert": "5", "label": "Best of 5"}], "beispiel": "3"},
+    {"id": "map", "typ": "text", "label": "Laufende Map (leer = ohne)", "beispiel": "Map 1"},
+    {"id": "heimLogo", "typ": "bild", "label": "Logo links (leer = ohne)", "gruppe": "Gestaltung"},
+    {"id": "gastLogo", "typ": "bild", "label": "Logo rechts (leer = ohne)", "gruppe": "Gestaltung"},
+    {"id": "heimFarbe", "typ": "farbe", "label": "Farbe links", "gruppe": "Gestaltung", "beispiel": "#e5342b", "gemeinsam": "heimfarbe"},
+    {"id": "gastFarbe", "typ": "farbe", "label": "Farbe rechts", "gruppe": "Gestaltung", "beispiel": "#2f7de0", "gemeinsam": "gastfarbe"},
+    {"id": "akzent", "typ": "farbe", "label": "Akzentfarbe", "gruppe": "Gestaltung", "beispiel": "#2fd4ec"}
+  ]
+}

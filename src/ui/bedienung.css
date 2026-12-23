@@ -111,7 +111,10 @@ main { min-height: 0; display: grid; }
 .feld.farbe { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .feld.farbe > label { margin: 0; }
 .feld input[type='color'] { width: 64px; height: 34px; padding: 4px; flex: none; cursor: pointer; }
-.uhrfeld { display: flex; flex-direction: column; gap: 8px; }
+.uhrfeld { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: center; }
+.uhrfeld .nebeneinander { gap: 6px; }
+.uhrfeld .nebeneinander input { padding: 9px 6px; }
+.uhrfeld .nebeneinander { font-size: 13.5px; }
 .nebeneinander { display: flex; gap: 8px; align-items: center; }
 .nebeneinander > .feld, .nebeneinander > select, .uhrfeld .nebeneinander > label { flex: 1; }
 .uhrfeld .nebeneinander > label { display: flex; align-items: center; gap: 8px; color: var(--leise); }
@@ -121,6 +124,23 @@ main { min-height: 0; display: grid; }
 details summary { cursor: pointer; color: var(--leise); padding: 4px 0; }
 details summary:hover { color: var(--text); }
 details[open] > summary { margin-bottom: 12px; }
+/* Gruppen im Formular: zugeklappt steht darunter, was eingestellt ist. */
+.feldgruppen { display: flex; flex-direction: column; gap: 8px; }
+.feldgruppen > details { border: 1px solid var(--linie); border-radius: 8px; }
+.feldgruppen > details > summary { display: flex; align-items: center; gap: 12px; padding: 11px 14px; border-radius: 8px; list-style: none; color: var(--text); }
+.feldgruppen > details > summary::-webkit-details-marker { display: none; }
+.feldgruppen > details > summary:hover { background: var(--flaeche); }
+.feldgruppen > details[open] > summary { margin: 0; }
+.feldgruppen > details[open] > summary small { display: none; }
+.feldgruppen summary > span { flex: 1; }
+.feldgruppen summary::after { content: ''; flex: none; width: 7px; height: 7px; margin: -4px 3px 0 0; border: solid var(--leise); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.feldgruppen details[open] > summary::after { margin-top: 4px; transform: rotate(-135deg); }
+.feldgruppen b { display: block; font-weight: 600; }
+.feldgruppen small { display: block; margin-top: 1px; color: var(--leise); font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.feldgruppen .farbtupfer { display: flex; gap: 5px; margin-top: 5px; }
+.farbtupfer i { width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--rand); }
+.feldgruppen .innen { padding: 4px 14px 16px; }
+.feldgruppen .innen .innen { padding: 0; }
 .haken { display: flex; gap: 10px; align-items: center; cursor: pointer; }
 .haken.oben { align-items: flex-start; }
 .haken span span { display: block; }
@@ -131,7 +151,8 @@ details[open] > summary { margin-bottom: 12px; }
 .reiter button[role='tab'] { padding: 8px 0; color: var(--leise); font-weight: 600; font-size: 17px; }
 .reiter button[aria-selected='true'] { color: var(--text); box-shadow: 0 2px 0 var(--text); }
 .liste .reiter { flex: none; padding: 12px 16px 0; }
-.liste > footer { flex: none; padding: 6px 8px; border-top: 1px solid var(--linie); }
+.liste > header.gestapelt { flex-direction: column; }
+.liste > footer { flex: none; display: flex; justify-content: space-between; align-items: center; padding: 6px 8px; border-top: 1px solid var(--linie); }
 .knopf.voll { flex: 1; }
 .vorlagenwahl .zeile { grid-template-columns: 84px minmax(0, 1fr); }
 .logos { grid-column: 2 / -1; padding: 20px 28px; overflow-y: auto; }
@@ -141,6 +162,9 @@ details[open] > summary { margin-bottom: 12px; }
 .listenname:hover, .listenname:focus { background: var(--flaeche); }
 .lgitter { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 24px 18px; }
 .lbild { position: relative; background: #fff; border-radius: 6px; aspect-ratio: 16 / 10; cursor: grab; display: grid; place-items: center; color: #55585d; }
+/* Videos in einer Werbeliste */
+.lbild canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; border-radius: 6px; pointer-events: none; }
+.lbild .dauer { position: absolute; right: 8px; bottom: 8px; padding: 2px 7px; border-radius: 4px; background: rgba(0, 0, 0, 0.75); color: #fff; font-size: 13px; font-variant-numeric: tabular-nums; pointer-events: none; }
 .lbild img { position: absolute; left: 12%; top: 16%; width: 76%; height: 68%; object-fit: contain; pointer-events: none; }
 .aus .lbild { opacity: 0.35; }
 .lkarte.ziel .lbild { box-shadow: -4px 0 0 var(--grund), -7px 0 0 #fff; }
@@ -165,8 +189,30 @@ details[open] > summary { margin-bottom: 12px; }
 .gruppe h2 { padding: 16px 0 10px; }
 .kacheln { display: grid; grid-template-columns: repeat(auto-fill, minmax(172px, 1fr)); gap: 18px 14px; align-items: start; }
 .kachel { display: block; width: 100%; }
+/* Stift: ändern, ohne einzublenden. Liegt neben dem Knopf, nicht darin, damit ein Klick nie beides auslöst. */
+.mitstift { position: relative; }
+.stift { position: absolute; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 6px; color: var(--leise); }
+.stift svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; }
+.kachel + .stift { right: 0; bottom: 0; height: 28px; }
+.mitstift > .kachel .n, .mitstift > .kachel .t { padding-right: 34px; }
+.schritt + .stift { top: 50%; right: 10px; margin-top: -16px; }
+.stift:hover, .stift[aria-expanded='true'] { color: var(--text); background: var(--hoch) !important; }
+.mitstift > .schritt { padding-right: 52px; }
+.vorab { display: flex; flex-direction: column; gap: 14px; padding: 14px; border: 1px solid var(--rand); border-radius: 8px; outline: 0; }
+.vorab > header { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 14px; align-items: center; }
+.vorab > header > span { display: flex; flex-direction: column; }
+.vorab .knoepfe { display: flex; gap: 8px; margin-top: 8px; }
+.jederzeit .mitstift { display: flex; max-width: 100%; }
+.jederzeit .mitstift .knopf:not(:last-child) { border-radius: 6px 0 0 6px; }
+.jederzeit .stift { position: static; flex: none; height: auto; border-radius: 0 6px 6px 0; background: var(--flaeche); border-left: 1px solid var(--linie); }
 .kachel .bild { border-radius: 5px; outline: 2px solid transparent; outline-offset: 2px; }
 .kachel:hover:enabled .bild { outline-color: var(--rand); }
+.kachel.waehlbar[aria-pressed='true'] .bild { outline-color: var(--text); }
+.verlauf { display: flex; gap: 2px; }
+.symbol { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 6px; color: var(--leise); }
+.symbol svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.symbol:hover:enabled { color: var(--text); background: var(--hoch); }
+.symbol:disabled { opacity: 0.35; }
 .kachel:disabled, .schritt:disabled { opacity: 0.55; }
 .kachel .n { margin-top: 9px; }
 .kachel.an .bild { outline-color: var(--rot) !important; }
@@ -195,6 +241,31 @@ details[open] > summary { margin-bottom: 12px; }
 .schnell > div > small { flex: none; width: 64px; white-space: nowrap; }
 .lauf form { display: flex; flex-direction: column; gap: 12px; padding: 4px 0 8px; }
 .lauf form footer { display: flex; gap: 8px; }
+/* Spieluhr und Darts */
+.schnell form input, .darts label select, .arten select { width: 100%; height: 38px; border: 1px solid transparent; border-radius: 6px; background: var(--flaeche); padding: 0 10px; font-size: 16px; }
+.schnell > div { flex-wrap: wrap; }
+.uhrzeile .uhrstand { flex: 2; display: flex; align-items: baseline; gap: 10px; white-space: nowrap; }
+.uhrstand b { font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.uhrstand span { color: var(--leise); font-variant-numeric: tabular-nums; }
+.schnell.spieluhr > div > small { width: 92px; overflow: hidden; text-overflow: ellipsis; }
+.schnell.spieluhr .knopf { min-width: 44px; padding: 0 10px; }
+.schnell form { display: flex; flex-direction: row; gap: 6px; padding: 0; }
+.schnell.spieluhr form { flex: 0 0 84px; }
+.schnell.spieluhr input { text-align: center; font-variant-numeric: tabular-nums; }
+.schnell .strafe { font-variant-numeric: tabular-nums; }
+.lauf > .schnell.halb { flex: 1 1 calc(50% - 5px); }
+.schnell.halb .stand { flex: 0 0 36px; }
+.schnell.halb .knopf:first-child { flex: 0 0 44px; }
+.darts .spieler { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 12px; padding: 8px 12px; border-radius: 6px; border-left: 4px solid transparent; background: var(--flaeche); }
+.darts .spieler[aria-pressed='true'] { border-left-color: var(--text); background: var(--hoch); }
+.darts .spieler span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.darts .spieler small { grid-row: 2; }
+.darts .spieler b { grid-area: 1 / 2 / 3 / 3; font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.darts form input { flex: 2; }
+.darts details > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.darts details > .knopf { width: 100%; }
+.darts label { display: flex; align-items: center; gap: 8px; color: var(--leise); font-size: 14px; }
+.darts label select { width: auto; color: var(--text); }
 .jederzeit { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .jederzeit .knopf { max-width: 100%; display: block; overflow: hidden; text-overflow: ellipsis; }
 .jederzeit .knopf.an { background: var(--rot); color: #fff; }
@@ -223,9 +294,14 @@ input[type='range']::-moz-range-thumb { width: 16px; height: 16px; border: 0; bo
 .maz .leise { font-size: 13.5px; font-variant-numeric: tabular-nums; }
 .maz .knopf { flex: 1 1 auto; }
 .maz .knopf.breit { flex: 2 1 auto; }
+.maz > .laut { flex-wrap: nowrap; }
 .maz .laut small { width: 40px; }
 .maz .laut .wert { flex: none; width: 48px; text-align: right; font-size: 14px; font-variant-numeric: tabular-nums; }
+.werbung .spotname { display: block; max-width: 230px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.werbung .spotname:first-child { color: var(--text); font-weight: 600; }
 .schnell > .tonmeter { display: block; }
+.schnell > .stumm { flex-wrap: wrap; gap: 10px; padding: 12px; border: 1px solid var(--rand); border-radius: 8px; background: var(--flaeche); }
+.stumm p { flex: 1 1 100%; }
 .meterkopf { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
 .tonmeter small, .tonmeter .spitze { font-size: 13.5px; color: var(--leise); font-variant-numeric: tabular-nums; }
 .tonmeter .spitze.zu-laut { color: var(--zu-laut); font-weight: 600; }
@@ -354,6 +430,10 @@ h3.gruppe { font-size: 14px; color: var(--leise); }
 .prodliste li { display: flex; align-items: center; border-radius: 6px; background: var(--hoch); }
 .prodliste li:has(> button.n:hover) { background: #3b3e43; }
 .prodliste .n { flex: 1; padding: 11px 14px; font-weight: 600; border-radius: 6px; overflow-wrap: anywhere; }
+.ort { margin: 0; font-size: 14px; color: var(--leise); font-weight: 400; overflow-wrap: anywhere; }
+.ort b { display: block; color: var(--text); font-weight: 600; }
+.feld > .ort + .knopfreihe { margin-top: 8px; }
+.orte .knopf { margin-right: 8px; flex: none; }
 .archiv { margin-top: 16px; }
 .archiv > summary { font-size: 14px; font-weight: 600; }
 .archiv[open] > summary { margin-bottom: 6px; }
@@ -394,6 +474,18 @@ h3.gruppe { font-size: 14px; color: var(--leise); }
 .wege li::marker { color: var(--leise); }
 .wege + p, .thema section > p + .adresse, .thema .adresse + .adresse { margin-top: 12px; }
 .knopfreihe > .still:first-child { margin-left: -8px; }
+
+/* Art der Veranstaltung beim Anlegen */
+.arten { border: 0; margin: 0; padding: 0; }
+.arten legend { padding: 0; margin-bottom: 6px; font-size: 14px; color: var(--leise); }
+.arten > div { border-radius: 6px; }
+.arten > .an { background: var(--hoch); }
+.arten > div:not(.an):hover { background: var(--flaeche); }
+.arten label { display: flex; align-items: flex-start; gap: 10px; padding: 8px 12px; cursor: pointer; }
+.arten input { flex: none; width: 16px; height: 16px; margin: 3px 0 0; accent-color: var(--text); }
+.arten b { display: block; font-weight: 600; }
+.arten small { display: block; font-size: 13.5px; color: var(--leise); }
+.arten select { background: var(--grund); width: calc(100% - 50px); margin: 0 12px 12px 38px; }
 
 /* ----- Meldungen ----- */
 .meldungen { position: fixed; inset: auto auto 20px 50%; transform: translateX(-50%); margin: 0; padding: 0; border: 0; background: none; overflow: visible; width: min(560px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 8px; }

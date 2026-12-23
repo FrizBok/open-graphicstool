@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "name": "Maps",
+  "beschreibung": "Ganzes Bild mit allen Maps und Ergebnissen.",
+  "ebene": 3,
+  "aufloesung": { "breite": 1920, "hoehe": 1080 },
+  "ausblendDauer": 800,
+  "felder": [
+    {"id": "titel", "typ": "text", "label": "Überschrift", "beispiel": "Maps"},
+    {"id": "heim", "typ": "text", "label": "Team links", "beispiel": "TEAM A", "gemeinsam": "heim"},
+    {"id": "gast", "typ": "text", "label": "Team rechts", "beispiel": "TEAM B", "gemeinsam": "gast"},
+    {"id": "maps", "typ": "mehrzeilig", "label": "Maps (eine pro Zeile, mit Ergebnis: Map 1 | 13:9)", "beispiel": "Map 1\nMap 2\nMap 3"},
+    {"id": "farbe", "typ": "farbe", "label": "Grundfarbe", "gruppe": "Gestaltung", "beispiel": "#0c0b0a"},
+    {"id": "akzent", "typ": "farbe", "label": "Akzentfarbe", "gruppe": "Gestaltung", "beispiel": "#2fd4ec"}
+  ]
+}

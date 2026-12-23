@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "name": "Karte",
+  "beschreibung": "Gelbe, Gelb-Rote oder Rote Karte mit Name unten links.",
+  "ebene": 2,
+  "aufloesung": { "breite": 1920, "hoehe": 1080 },
+  "ausblendDauer": 600,
+  "felder": [
+    {"id": "art", "typ": "auswahl", "label": "Karte", "optionen": [{"wert": "gelb", "label": "Gelb"}, {"wert": "gelbrot", "label": "Gelb-Rot"}, {"wert": "rot", "label": "Rot"}], "beispiel": "gelb"},
+    {"id": "name", "typ": "text", "label": "Name", "beispiel": "Bert Muster"},
+    {"id": "zusatz", "typ": "text", "label": "Team oder Minute (leer = ohne)", "beispiel": "HEIM, 34. Minute"}
+  ]
+}

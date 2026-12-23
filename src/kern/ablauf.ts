@@ -5,6 +5,8 @@ import { randomUUID } from 'node:crypto';
 import { EingabeFehler } from './fehler.ts';
 import { MAX_STANDZEIT, type Eintrag, type Feldwert, type VorlagenInfo } from './typen.ts';
 import { pruefeEbene } from './sendung.ts';
+import { normalisiereDarts } from './darts.ts';
+import { liesSpielwert } from './spieluhr.ts';
 import { behalteUhren, normalisiereUhr } from './uhr.ts';
 import { bereinigeDaten } from './vorlage.ts';
 
@@ -148,6 +150,19 @@ export function teileGemeinsame(alt: Eintrag[], neu: Eintrag[], vorlagen: Vorlag
   });
 }
 
+/** Eine zurückgeholte Grafik bekommt bei Feldern mit `gemeinsam` den heutigen Stand, damit sie den anderen nicht ihren alten aufdrängt. */
+export function mitGemeinsamen(e: Eintrag, bestand: Eintrag[], vorlagen: VorlagenInfo[]): Eintrag {
+  const felder = (id: string) => vorlagen.find((v) => v.id === id)?.vorlage?.felder.filter((f) => f.gemeinsam) ?? [];
+  const daten = { ...e.daten };
+  for (const f of felder(e.vorlage)) {
+    for (const x of bestand) {
+      const g = felder(x.vorlage).find((y) => y.typ === f.typ && y.gemeinsam === f.gemeinsam);
+      if (g && x.daten[g.id] !== undefined) daten[f.id] = x.daten[g.id]!;
+    }
+  }
+  return { ...e, daten };
+}
+
 export interface TabellenErgebnis {
   neu: number;
   geaendert: number;
@@ -213,7 +228,7 @@ export function pruefeAblauf(roh: unknown): { eintraege: Eintrag[]; fehler: stri
       const id = typeof x.id === 'string' && x.id && !ids.has(x.id) ? x.id : neueId();
       const daten: Eintrag['daten'] = {};
       for (const [k, v] of Object.entries(istObjekt(x.daten) ? x.daten : {})) {
-        const w = typeof v === 'string' || typeof v === 'number' ? v : normalisiereUhr(v);
+        const w = typeof v === 'string' || typeof v === 'number' ? v : (normalisiereUhr(v) ?? liesSpielwert(v) ?? (typeof v === 'object' ? normalisiereDarts(v) : null));
         if (w !== null) daten[k] = w;
       }
       const taste = pruefeTaste(x.taste ?? null);

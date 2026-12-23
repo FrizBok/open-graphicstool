@@ -83,8 +83,12 @@ function fehlerText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
+/** Der Haupt-PC kommt selbst gerade nicht an diese Produktion heran, zum Beispiel weil er sie verschiebt. */
+export class NichtDa extends Error {}
+
 export class Kopie {
-  readonly #ordner: string;
+  readonly #wo: (produktion: string) => string;
+  readonly #weggeraeumt: (produktion: string) => Promise<void>;
   readonly #quelle: KopieQuelle;
   readonly #wandleAblauf: (text: string) => string;
   readonly #fertig: (produktion: string) => Promise<void>;
@@ -110,13 +114,16 @@ export class Kopie {
   #aktivOffen = false;
   #fehler = '';
   #fehlerGross = '';
+  /** Produktionen, deren Ordner auf diesem PC gerade fehlt. */
+  #unerreichbar = new Map<string, string>();
 
   /**
-   * `ordner`: die Produktionen auf diesem PC. `wandleAblauf` passt ablauf.json an die Uhr dieses PCs an.
+   * `ordner`: die Produktionen auf diesem PC, `wo` nennt den Ordner einer einzelnen, falls sie woanders liegt. `wandleAblauf` passt ablauf.json an die Uhr dieses PCs an.
    * `fertig` wird aufgerufen, sobald sich Dateien einer Produktion geändert haben.
    */
-  constructor(ordner: string, quelle: KopieQuelle, o: { wandleAblauf: (text: string) => string; fertig: (produktion: string) => Promise<void>; geaendert: () => void }) {
-    this.#ordner = ordner;
+  constructor(ordner: string, quelle: KopieQuelle, o: { wandleAblauf: (text: string) => string; fertig: (produktion: string) => Promise<void>; geaendert: () => void; wo: (produktion: string) => string; weggeraeumt: (produktion: string) => Promise<void> }) {
+    this.#weggeraeumt = o.weggeraeumt;
+    this.#wo = o.wo;
     this.#quelle = quelle;
     this.#wandleAblauf = o.wandleAblauf;
     this.#fertig = o.fertig;
@@ -186,7 +193,11 @@ export class Kopie {
           if (this.#aktiv !== null) await this.#vergleiche(this.#aktiv);
           this.#aktivOffen = this.#aktivFaellig;
         } else if (this.#runde.length) {
-          await this.#vergleiche(this.#runde[0]!);
+          await this.#vergleiche(this.#runde[0]!).catch((e: unknown) => {
+            // Die übrigen warten nicht darauf. In der nächsten Runde ist sie wieder dran, wenn es sie noch gibt.
+            if (!(e instanceof NichtDa)) throw e;
+            this.#allesFaellig = true;
+          });
           this.#runde.shift();
           if (!this.#runde.length) this.#geprueft = true;
         } else if (this.#allesFaellig) {
@@ -204,7 +215,8 @@ export class Kopie {
           if (!this.#runde.length) this.#geprueft = true;
         } else break;
       }
-      this.#fehler = '';
+      const [fehlt] = this.#unerreichbar.values();
+      this.#fehler = fehlt ? `Der Ordner „${fehlt}“ ist auf diesem PC gerade nicht erreichbar.` : '';
     } catch (e) {
       if (this.#aus) return;
       this.#fehler = fehlerText(e);
@@ -232,7 +244,7 @@ export class Kopie {
     if (!v) {
       v = {};
       try {
-        const roh = JSON.parse(await fs.readFile(path.join(this.#ordner, id, VERZEICHNIS), 'utf8')) as { format: number; dateien: Verzeichnis };
+        const roh = JSON.parse(await fs.readFile(path.join(this.#wo(id), VERZEICHNIS), 'utf8')) as { format: number; dateien: Verzeichnis };
         if (roh.format === 1) v = { ...roh.dateien };
       } catch {
         // Noch nie kopiert, oder unlesbar. Dann gilt jede vorhandene Datei als eigene und wird vor dem Ersetzen gesichert.
@@ -243,7 +255,7 @@ export class Kopie {
   }
 
   async #speichereVerzeichnis(id: string): Promise<void> {
-    const ziel = path.join(this.#ordner, id, VERZEICHNIS);
+    const ziel = path.join(this.#wo(id), VERZEICHNIS);
     const tmp = `${ziel}.${randomUUID()}.tmp`;
     await fs.writeFile(tmp, JSON.stringify({ format: 1, dateien: this.#verzeichnisse.get(id) }));
     await verschiebe(tmp, ziel);
@@ -251,6 +263,13 @@ export class Kopie {
 
   /** Vergleicht eine Produktion mit dem Haupt-PC, holt die kleinen Dateien und stellt die großen an. */
   async #vergleiche(id: string): Promise<void> {
+    // Fehlt ein Laufwerk, bekommt es keinen Ersatzordner. Die übrigen Produktionen gehen trotzdem weiter.
+    const ort = path.dirname(this.#wo(id));
+    if (!(await statOder(ort))) {
+      this.#unerreichbar.set(id, ort);
+      return;
+    }
+    this.#unerreichbar.delete(id);
     const fern = (await this.#quelle.dateien(id, this.#abbruch.signal)).filter((d) => this.#ziel(id, d.pfad));
     const v = await this.#verzeichnis(id);
     const fehlt: FernDatei[] = [];
@@ -306,7 +325,7 @@ export class Kopie {
 
   /** Diese Produktion wurde auf dem Haupt-PC gelöscht. Weg kommt nur, was von dort kopiert und hier nicht geändert wurde. */
   async #raeumeWeg(id: string): Promise<void> {
-    const ordner = path.join(this.#ordner, id);
+    const ordner = this.#wo(id);
     if (!(await statOder(path.join(ordner, VERZEICHNIS)))) return;
     // Auf dem Haupt-PC gibt es keine Dateien mehr, also verschwinden hier alle Kopien.
     await this.#vergleiche(id);
@@ -315,12 +334,12 @@ export class Kopie {
     this.#verzeichnisse.delete(id);
     // Leere Ordner wie "medien" werden nicht kopiert, können aber hier entstanden sein.
     for (const e of await fs.readdir(ordner, { withFileTypes: true })) if (e.isDirectory()) await fs.rmdir(path.join(ordner, e.name)).catch(() => {});
-    await fs.rmdir(ordner).catch(() => {});
+    if (await fs.rmdir(ordner).then(() => true, () => false)) await this.#weggeraeumt(id);
   }
 
   /** Pfad auf diesem PC, null bei allem, was aus dem Ordner hinausführen würde. */
   #ziel(id: string, pfad: string): string | null {
-    return sichererPfad(path.join(this.#ordner, id), encodeURIComponent(pfad));
+    return sichererPfad(this.#wo(id), encodeURIComponent(pfad));
   }
 
   async #hole(id: string, d: FernDatei, abbruch: AbortSignal): Promise<void> {
@@ -360,7 +379,7 @@ export class Kopie {
 
   /** Ein leerer Vorlagenordner sähe aus wie eine kaputte Vorlage. */
   async #leereOrdnerWeg(id: string, ordner: string): Promise<void> {
-    const wurzel = path.join(this.#ordner, id);
+    const wurzel = this.#wo(id);
     for (let o = ordner; o.startsWith(wurzel + path.sep); o = path.dirname(o)) {
       try {
         await fs.rmdir(o);

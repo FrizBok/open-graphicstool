@@ -6,7 +6,7 @@ export interface Aufloesung {
   hoehe: number;
 }
 
-export const FELDTYPEN = ['text', 'mehrzeilig', 'zahl', 'bild', 'farbe', 'auswahl', 'uhr', 'liste'] as const;
+export const FELDTYPEN = ['text', 'mehrzeilig', 'zahl', 'bild', 'farbe', 'auswahl', 'uhr', 'spieluhr', 'darts', 'liste'] as const;
 /** "video" gibt es nur in der eingebauten Vorlage für MAZen, nicht in vorlage.json. */
 export type Feldtyp = (typeof FELDTYPEN)[number] | 'video';
 
@@ -30,8 +30,16 @@ export interface Feld {
   schritt?: number;
   /** Nur bei "zahl": Beschriftung der Schnellknöpfe, die im Bereich "Live" um `schritt` weiter- oder zurückzählen. */
   knoepfe?: { minus: string; plus: string };
-  /** Die Schnellknöpfe erscheinen nur, wenn ein anderes Feld diesen Wert hat. */
-  wenn?: { feld: string; wert: string };
+  /** Das Feld und seine Schnellknöpfe erscheinen nur, wenn ein anderes Feld diesen oder einen dieser Werte hat. */
+  wenn?: { feld: string; wert: string | string[] };
+  /** Nur bei "zahl": Diese Zahlen gehen auf 0, wenn der Plus-Knopf gedrückt wird, zum Beispiel die Punkte nach einem gewonnenen Satz. */
+  dabeiNull?: string[];
+  /** Nur bei "spieluhr". */
+  spieluhr?: Spieluhr;
+  /** Nur bei "darts": Textfelder mit den Namen der beiden Spieler. */
+  spieler?: [string, string];
+  /** Nur bei "liste": Die Einträge dürfen Videos sein und laufen auf Sendung nacheinander, siehe spots.ts. */
+  videos?: boolean;
   /** Felder mit demselben Namen haben in der ganzen Produktion denselben Inhalt, zum Beispiel "spendenstand". */
   gemeinsam?: string;
 }
@@ -49,8 +57,70 @@ export interface Uhrwert {
   rest: number;
 }
 
+/** Regeln eines Felds vom Typ "spieluhr", so wie sie in vorlage.json stehen. */
+export interface Spieluhr {
+  /** "auf" zählt über alle Abschnitte durch (Fußball), "ab" in jedem Abschnitt bis 0 (Basketball). */
+  richtung: 'auf' | 'ab';
+  /** Halbzeiten, Viertel oder Drittel. Mit eigener `dauer` in Sekunden, zum Beispiel für eine Verlängerung. */
+  abschnitte: { name: string; dauer?: number }[];
+  /** true: Nach dem Ende läuft die Uhr als Nachspielzeit weiter. Sonst bleibt sie stehen. */
+  nachspielzeit: boolean;
+  /** Mögliche Zeitstrafen in Sekunden. */
+  strafen: number[];
+  /** Länge einer Auszeit in Sekunden, 0 = keine. */
+  auszeit: number;
+  /** Textfelder mit den Namen der beiden Teams, für die Knöpfe. */
+  teams: [string, string];
+  /** Zahlen, die mit jedem neuen Abschnitt auf 0 gehen, zum Beispiel Teamfouls. */
+  dabeiNull: string[];
+}
+
+/** Stand eines Felds vom Typ "spieluhr". */
+export interface Spielwert {
+  /** Nummer des Abschnitts, 0 = der erste. */
+  abschnitt: number;
+  /** Eingestellte Länge eines Abschnitts in Sekunden. */
+  dauer: number;
+  /** Zeitpunkt, zu dem dieser Abschnitt bei 0 begonnen hätte (Uhr des Grafik-PCs). null = die Uhr steht. */
+  start: number | null;
+  /** Gespielte Millisekunden in diesem Abschnitt, wenn die Uhr steht. */
+  stand: number;
+  /** Angezeigte Nachspielzeit in Minuten. */
+  nachspiel: number;
+  /** Zeitstrafen. `ende` in Millisekunden Spielzeit seit Beginn des Spiels. */
+  strafen: { id: string; team: 0 | 1; ende: number }[];
+  auszeit: { team: 0 | 1; ende: number } | null;
+}
+
+export interface Dartsstand {
+  spieler: [{ rest: number; legs: number; saetze: number }, { rest: number; legs: number; saetze: number }];
+  /** Wer gerade wirft. */
+  dran: 0 | 1;
+  /** Wer dieses Leg angefangen hat. */
+  anwurf: 0 | 1;
+  /** Punkte der letzten Aufnahme, 0 auch nach dem Überwerfen, null = noch keine. */
+  letzter: number | null;
+}
+/** Stand eines Felds vom Typ "darts". */
+export interface Dartswert extends Dartsstand {
+  /** Punkte am Anfang eines Legs: 501 oder 301. */
+  punkte: number;
+  /** So viele Legs sind ein Satz. 0 = ohne Sätze. */
+  legsProSatz: number;
+  /** Stände davor, um eine falsche Eingabe zurückzunehmen. */
+  vorher: Dartsstand[];
+}
+
 /** Bei "liste" ist der Wert die Kennung der Liste. */
-export type Feldwert = string | number | Uhrwert;
+export type Feldwert = string | number | Uhrwert | Spielwert | Dartswert;
+/** Art einer Produktion für die Auswahl beim Anlegen, aus GET /api/arten. */
+export interface ArtInfo {
+  id: string;
+  name: string;
+  text: string;
+  gruppe: string;
+}
+
 export type Felddaten = Record<string, Feldwert>;
 
 /** Inhalt von vorlage.json nach der Prüfung, mit allen Standardwerten. */
@@ -101,6 +171,18 @@ export interface ProduktionKurz {
   /** Liegt im Archiv: nur noch dort zu sehen, die Dateien bleiben unverändert. */
   archiviert: boolean;
   fehler: string[];
+  /** Ordner, in dem sie liegt, wenn das nicht der Standardordner ist. */
+  ordner?: string;
+  /** Ihr Ordner ist gerade nicht erreichbar, zum Beispiel weil ein Laufwerk nicht angeschlossen ist. */
+  fehlt?: true;
+}
+
+/** Wo neue Produktionen entstehen. */
+export interface SpeicherortStand {
+  standard: string;
+  erreichbar: boolean;
+  /** false, wenn der Ordner geändert wurde. */
+  urspruenglich: boolean;
 }
 
 /** Eine vorbereitete Grafik: Vorlage mit fertig ausgefüllten Feldern. */
@@ -132,6 +214,8 @@ export interface ListenEintrag {
   text: string;
   /** Pfad im Medienordner, leer = ohne Bild. */
   bild: string;
+  /** Pfad im Medienordner. Nur in Listen, die eine Grafik nacheinander abspielt. */
+  video?: string;
   aktiv: boolean;
 }
 
@@ -167,6 +251,17 @@ export interface MazStand {
   start: number | null;
   /** Stelle, an der das Video angehalten ist. */
   position: number;
+}
+
+/** Der Eintrag einer Werbeliste, der gerade läuft. */
+export interface SpotStand {
+  /** Kennung des Eintrags. */
+  id: string;
+  /** Sein Platz unter den Einträgen, die laufen. */
+  nr: number;
+  /** Beginn (Uhr des Grafik-PCs), beim ersten kurz in der Zukunft. */
+  start: number;
+  dauer: number;
 }
 
 /** Wo der Ton der Videos zu hören ist. Vorschau, Maske und alle übrigen Ausgaben bleiben stumm. */
@@ -217,6 +312,8 @@ export interface EbeneZustand {
   bis: number | null;
   /** Nur bei einer MAZ. */
   maz: MazStand | null;
+  /** Nur bei einer Grafik, die eine Liste aus Videos und Bildern abspielt. */
+  spot?: SpotStand | null;
 }
 
 /** Ebene mit allem, was die Ausgabeseite zum Abspielen braucht. */
@@ -241,6 +338,8 @@ export interface ZustandNachricht {
   /** Zuletzt gezeigter Eintrag des Ablaufs. "Weiter" macht dahinter weiter. */
   ablaufPosition: string | null;
   ton: TonStand;
+  /** Hat OBS, vMix oder ein Browser die Ausgabe geöffnet? Nur dann spielt dort auch der Ton. */
+  obsOffen: boolean;
   /** "reserve": Dieser PC läuft nur mit. Seine Ausgaben bekommen keine Ebenen. */
   rolle: Rolle;
   /** Wo es weitergeht, wenn dieser PC ausfällt. null = kein zweiter PC eingerichtet. */
@@ -336,7 +435,14 @@ export interface NotfallNachricht extends NotfallStand {
   art: 'notfall';
 }
 
-export type ServerNachricht = ZustandNachricht | VorlagenFehlerNachricht | AusgabenNachricht | PegelNachricht | PulsNachricht | NotfallNachricht | UpdateNachricht;
+/** Was dieser Bedienplatz rückgängig machen und wiederholen kann, null = nichts. Nur an Bedienoberflächen. */
+export interface VerlaufNachricht {
+  art: 'verlauf';
+  zurueck: string | null;
+  vor: string | null;
+}
+
+export type ServerNachricht = VerlaufNachricht | ZustandNachricht | VorlagenFehlerNachricht | AusgabenNachricht | PegelNachricht | PulsNachricht | NotfallNachricht | UpdateNachricht;
 
 export interface Adresse {
   name: string;
@@ -351,6 +457,8 @@ export interface Info {
   ausgabe: Adresse[];
   /** true, wenn das Programm Ordner im Explorer oder Finder öffnen kann. */
   ordnerOeffnen: boolean;
+  /** true, wenn das Programm nach einem Ordner fragen kann. */
+  ordnerWaehlen: boolean;
   /** true, wenn gelöschte Produktionen in den Papierkorb kommen. Sonst sind sie sofort weg. */
   papierkorb: boolean;
   /** true, wenn die Bedienoberfläche auf dem Grafik-PC selbst läuft und nicht auf einem anderen Gerät. */

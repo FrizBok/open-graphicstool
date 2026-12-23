@@ -49,6 +49,7 @@ Das Programm selbst nimmt für Tests Umgebungsvariablen: `GRAFIKTOOL_DATEN` (Ord
 - Zugriff (`src/kern/zugriff.ts`): Anfragen vom Grafik-PC selbst (127.0.0.1) dürfen immer alles. Andere Geräte dürfen je nach Einstellung `frei`, `pin` oder `aus`, sonst antwortet jede Adresse unter `/api` mit 401, 429 oder 403 und `grund`. Ausgenommen sind `/api/zugang` (Stand abfragen, mit `{"pin": "…"}` anmelden, danach gilt ein Cookie) und das Lesen der Bilderliste, die Vorlagen in der Ausgabe brauchen. Programme schicken die PIN als Kopfzeile `X-Grafiktool-Pin`, bei WebSockets als `?pin=…`. Einstellen: `GET` und `PUT /api/zugriff`, nur am Grafik-PC. Befehle mit fremder Herkunft (`Origin`) lehnt der Kern immer ab.
 - Live-Verbindung: `/ws` ist für die Ausgabe und immer offen, deshalb fehlen darin die vorbereiteten Grafiken. `/ws?bedienung` bekommt alles und braucht Zugang.
 - Produktionen archivieren: `PUT /api/produktionen/<id>` mit `"archiviert": true` oder `false`, gespeichert in `produktion.json`. Archivierte lassen sich nicht öffnen und fehlen in Companion. Löschen: `DELETE /api/produktionen/<id>`, im Programm über den Papierkorb (`papierkorb` in `KernOptionen`), im reinen Server endgültig. Ist die Produktion offen, öffnet der Kern vorher eine andere, und solange etwas auf Sendung ist, lehnt er ab.
+- Speicherorte (`produktionen.ts`): Alles im Standardordner steht in der Liste. Produktionen an anderen Orten merkt sich `speicherort` in `einstellungen.json` mit Ordner, Name und Archiv, damit sie auch ohne ihr Laufwerk richtig erscheinen (`fehlt`). Den Pfad liefert immer `pfad(id)`, vorläufige Ordner liegen mit `neben(id, …)` auf demselben Laufwerk. `GET` und `PUT /api/speicherort` mit `{"ordner": "…"}` (null = ursprünglicher Ordner), `ordner` beim Anlegen, `POST /api/produktionen/<id>/verschieben`, alles nur am Grafik-PC. Einen gewählten Ordner legt der Kern nie selbst an. Verschieben auf ein anderes Laufwerk kopiert erst, vergleicht und entfernt das Original zuletzt.
 - Tasten: `taste` an einem Eintrag, eine Ziffer oder ein Buchstabe. Jede Taste gehört zu höchstens einer Grafik.
 - Fernsteuerung: `GET` und `POST /api/steuerung`, WebSocket `/steuerung`. **Eine neue Funktion auch in `steuerung.ts` eintragen, dann erscheint sie von selbst in Companion** ([companion.md](companion.md)).
 - Listen: `PUT /api/listen/<id>` ersetzt den Inhalt, zum Beispiel die Sponsoren, `DELETE` löscht die Liste.
@@ -63,9 +64,12 @@ Das Programm selbst nimmt für Tests Umgebungsvariablen: `GRAFIKTOOL_DATEN` (Ord
 - Eine MAZ ist ein normaler Eintrag mit der eingebauten Vorlage `@maz` (`src/kern/maz.ts`). Sie steht nicht in `produktion.vorlagen`, `vorlageVon()` und `alleVorlagen()` kennen sie.
 - Videos liegen in `medien/`, hochgeladene in `medien/videos/`. `POST /api/produktionen/<id>/videos?name=…` schreibt direkt auf die Festplatte, `DELETE …/videos?pfad=…` löscht. `videodatei.ts` liest Länge, Größe und Formate aus dem Kopf der Datei, ohne fremde Programme.
 - Der Kern weiß, wo das Video steht (`EbeneZustand.maz`: `start` als Zeitpunkt oder `null` mit `position`). Jede Seite hält ihr Video an dieser Stelle: kleine Abweichungen gleicht sie über die Geschwindigkeit aus, große mit einem Sprung. `VORLAUF` gibt allen Ausgaben Zeit, das erste Bild zu laden.
+- Dauert ein Sprung länger als `SCHWER` (0,25 s), gilt das Video dort als schwer. Gemessen in OBS 28 mit 4K, 50 Mbit/s und einem Keyframe alle 8 Sekunden: 1 bis 9 s je Sprung, so lange fehlt der Ton. Dann führt die Seite nur noch verlangte Sprünge sofort aus. Selbst springt sie erst ab der doppelten Sprungdauer nach und frühestens nach dem Zehnfachen davon, den Rest holt sie über die Geschwindigkeit auf. Ab 30 Mbit/s warnt `videodatei.ts` in „Vorbereiten“.
 - Bedienen: `POST /api/maz` mit `ebene` oder `eintrag` und `aktion` (`start`, `pause`, `umschalten`, `von-vorn`, `springen` mit `sekunden` oder `plus`). Das Ende stellt der Wecker in `server.ts` fest, nicht der Browser.
 - Eine MAZ legt sich über die vorige Grafik derselben Ebene. Erst wenn ihr erstes Bild da ist (Ereignis `maz-zu-sehen`), geht die vorige weg.
+- **Werbepause:** Ein Listenfeld mit `videos: true` spielt seine Einträge nacheinander ab (`src/kern/spots.ts`). Was seit wann läuft, steht in `EbeneZustand.spot`, der Wecker in `server.ts` stellt den nächsten Eintrag. `POST /api/sendung/weiter` springt bei solchen Grafiken zum nächsten. Die Vorlage liegt in `vorlagen-arten/werbepause/`.
 - **Ton:** `Tonregie` in `src/ausgabe/ton.ts` entscheidet für jedes Video und jeden Ton in jeder Vorlage, ob er zu hören ist. Vorlagen kümmern sich nicht darum. `GET` und `PUT /api/ton` mit `obs`, `geraet`, `ndi` und `sdi`, gespeichert unter `ton` in `einstellungen.json`.
+- Jede Ausgabeseite nennt dem Kern ihre Tonseite (`/ws?ton=obs`). `obsOffen` im Zustand sagt, ob eine Seite in OBS, vMix oder einem Browser verbunden ist. Daraus macht `tonKommtAn()` in `src/ui/helfer.ts` die Warnung in „Live“.
 - Für ein Gerät am Grafik-PC öffnet `src/main/ton.ts` ein unsichtbares Fenster mit `/ausgabe?fenster=ton`. Es spielt nur den Ton und meldet, wenn das Gerät fehlt.
 - **Ton für NDI und SDI:** `Abgriff` (`src/ausgabe/abgriff.ts`) nimmt ihn im unsichtbaren Fenster über `captureStream()` ab und reicht ihn in Stücken zu 10 ms über `ton-bruecke.ts` ins Programm. Das Fenster selbst ist stummgeschaltet. `Tonpuffer` (`src/main/tonpuffer.ts`) gleicht die Uhr des PCs an die der Karte an und hält den Ton so lange zurück, wie die Bilder in der Ausgabe warten (`Bildpuffer.wartezeit`, laufend gemessen), dazu 60 ms Vorsprung des Tons aus dem Fenster. `test/electron/versatz.ts` misst, ob Bild und Ton zusammenpassen.
 - Chromium gibt den Ton eines Videos nur an den letzten `captureStream()` weiter. Je Video und Seite darf es deshalb nur einen geben: Für NDI und SDI misst `Abgriff` die Lautstärke selbst mit.
@@ -118,6 +122,17 @@ Das Programm selbst nimmt für Tests Umgebungsvariablen: `GRAFIKTOOL_DATEN` (Ord
 - Adressen: `GET /api/bauanleitung`, `POST /api/vorlagen/text`, `POST /api/vorlagen/video`, `PUT` und `DELETE /api/vorlagen/<id>`, `GET /api/produktionen/<id>/export`.
 - `src/beigaben/video/index.html` ist die Seite hinter jeder Video-Vorlage. Was sie zeigt, steht in ihrem Block `einstellungen`.
 
+## Arten von Produktionen
+
+- `vorlagen-arten/` enthält die Grafiken, die beim Anlegen zur Auswahl stehen. `basis.css` und `basis.js` gelten für alle, `src/kern/arten.ts` setzt sie beim Anlegen für `/*BASIS*/` und `//BASIS` ein und legt die Schriften dazu. Die fertigen Ordner in der Produktion funktionieren dann jeder für sich.
+- Eine Vorlage kann mehrere Feldbeschreibungen haben, zum Beispiel `spielstand/fussball.json` und `spielstand/handball.json` zur selben `index.html`.
+- Neue Art oder Sportart: Eintrag in `ARTEN`. `test/kern/arten.test.ts` prüft jede.
+- `src/kern/spieluhr.ts` und `src/kern/darts.ts` rechnen, bedient wird über `POST /api/uhr` und `POST /api/darts`.
+
+## Rückgängig
+
+`src/kern/verlauf.ts` merkt sich im Speicher, was ein Bedienplatz unter „Vorbereiten“ geändert hat. Rückgängig macht jeder nur seine eigenen Schritte. Gelöschte und ersetzte Vorlagen liegen so lange in Ordnern, deren Name mit `.rueckgaengig-` beginnt, beim nächsten Start werden sie entfernt.
+
 ## Bedienoberfläche
 
 | Datei in `src/ui/` | Inhalt |
@@ -130,8 +145,12 @@ Das Programm selbst nimmt für Tests Umgebungsvariablen: `GRAFIKTOOL_DATEN` (Ord
 | `video.tsx`, `buehne.tsx` | Video-Vorlage: Dateien verteilen, Texte im Bild verschieben |
 | `produktion.tsx` | Dialog „Produktion und Ausgabe“: links die Themen mit ihrem Stand, rechts nur das gewählte. Neue Ausgabewege bekommen eine eigene Seite. `ausgabewege.tsx` enthält Bildschirme, SDI und NDI, `zugang.tsx` den Zugriff anderer Geräte, `updates.tsx` die Updates |
 | `felder.tsx` | Eingabefelder für den Inhalt einer Grafik |
+| `formular.ts` | ordnet die Felder in Gruppen und lässt weg, was gerade nichts bewirkt. Ohne `gruppe` und `wenn` in `vorlage.json` entscheidet es nach Feldtyp und Beschriftung, denn vorhandene Produktionen behalten ihre alten Vorlagen |
+| `entwurf.ts` | Eingaben an einer vorbereiteten Grafik speichern, für „Vorbereiten“ und den Stift in „Live“ |
 | `vorschau.tsx` | Vorschaubild: lädt die echte Vorlage in einen kleinen `iframe`, füllt sie mit `update()` und stellt sie mit `sofort()` hin. Nur sichtbare Bilder sind geladen. Kleine Grafiken werden vergrößert gezeigt. |
 | `helfer.ts` | Titel und Einordnung der Grafiken, ohne DOM |
+| `spieluhr.tsx`, `darts.tsx` | Knöpfe für Sport in „Live“ |
+| `uebernehmen.tsx`, `verlauf.tsx` | Vorlagen aus einer anderen Produktion holen, Rückgängig und Wiederholen |
 | `dienste.ts` | was alle Ansichten gemeinsam brauchen |
 
 Eingaben unter „Vorbereiten“ speichert die Oberfläche nach einer kurzen Pause von selbst. Auf Sendung gehen sie nur per Knopf.
