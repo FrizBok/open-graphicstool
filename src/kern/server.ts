@@ -1124,16 +1124,21 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
         return sendeJson(res, 200, geloescht.filter((id) => !da.has(id)));
       }
       if (methode === 'GET' && b && gueltigeKennung(b) && a === 'dateien') {
-        // Eine leere Liste hieße für den Notfall-PC, dass er seine Kopien löschen soll.
-        const grund = await produktionen.gesperrt(b);
-        if (grund) throw new HttpFehler(503, grund);
+        // Was in der Liste fehlt, löscht der Notfall-PC. Sie muss deshalb vollständig sein, auch wenn die Produktion währenddessen
+        // verschoben wird oder ihr Laufwerk verschwindet. Leer ist sie nur, wenn die Produktion hier gelöscht wurde.
         const ordner = produktionen.pfad(b);
+        const pruefe = async () => {
+          const da = await produktionen.existiert(b);
+          if ((await produktionen.gesperrt(b)) || ordner !== produktionen.pfad(b) || (!da && !geloescht.includes(b))) throw new HttpFehler(503, 'Diese Produktion ist gerade nicht erreichbar.');
+        };
+        await pruefe();
         const liste: FernDatei[] = [];
         for (const datei of await produktionsDateien(ordner).catch(() => [])) {
           // Zwischen Auflisten und Nachsehen kann eine Datei verschwinden.
           const s = await fs.stat(path.join(ordner, datei)).catch(() => null);
           if (s) liste.push({ pfad: datei, groesse: s.size, zeit: s.mtimeMs });
         }
+        await pruefe();
         return sendeJson(res, 200, liste);
       }
       if (methode === 'GET' && b && gueltigeKennung(b) && a === 'datei') {

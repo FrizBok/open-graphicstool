@@ -13,7 +13,7 @@ import type { Duplex } from 'node:stream';
 import { Readable } from 'node:stream';
 import { WebSocket, WebSocketServer } from 'ws';
 import { EingabeFehler } from './fehler.ts';
-import { Kopie, type FernDatei, type KopieQuelle } from './kopie.ts';
+import { Kopie, NichtDa, type FernDatei, type KopieQuelle } from './kopie.ts';
 import { STANDARD_PORT } from './orte.ts';
 import type { Ausweich, EbeneZustand, KopieStand, NotfallStand, Rolle, RolleAntwort, ZugriffEinstellung } from './typen.ts';
 import { verschiebeAblauf, verschiebeEbenen } from './zeitversatz.ts';
@@ -545,6 +545,7 @@ export class Notfall {
         if (signal.aborted && !(e instanceof DOMException && e.name === 'TimeoutError')) throw e;
         throw new Error(`„${p.name}“ antwortet nicht.`);
       }
+      if (res.status === 503) throw new NichtDa(`Eine Produktion ist auf „${p.name}“ gerade nicht erreichbar.`);
       if (!res.ok) throw new Error(`„${p.name}“ gibt eine Datei nicht her (Fehler ${res.status}).`);
       return res;
     };

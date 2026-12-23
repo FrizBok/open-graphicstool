@@ -83,6 +83,9 @@ function fehlerText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
+/** Der Haupt-PC kommt selbst gerade nicht an diese Produktion heran, zum Beispiel weil er sie verschiebt. */
+export class NichtDa extends Error {}
+
 export class Kopie {
   readonly #wo: (produktion: string) => string;
   readonly #weggeraeumt: (produktion: string) => Promise<void>;
@@ -190,7 +193,11 @@ export class Kopie {
           if (this.#aktiv !== null) await this.#vergleiche(this.#aktiv);
           this.#aktivOffen = this.#aktivFaellig;
         } else if (this.#runde.length) {
-          await this.#vergleiche(this.#runde[0]!);
+          await this.#vergleiche(this.#runde[0]!).catch((e: unknown) => {
+            // Die übrigen warten nicht darauf. In der nächsten Runde ist sie wieder dran, wenn es sie noch gibt.
+            if (!(e instanceof NichtDa)) throw e;
+            this.#allesFaellig = true;
+          });
           this.#runde.shift();
           if (!this.#runde.length) this.#geprueft = true;
         } else if (this.#allesFaellig) {
