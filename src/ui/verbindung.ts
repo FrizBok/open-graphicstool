@@ -13,10 +13,38 @@ export class ApiFehler extends Error {
   }
 }
 
-async function anfrage<T>(methode: string, pfad: string, koerper?: BodyInit, art?: string): Promise<T> {
+/** Kennung dieses Bedienplatzes. Rückgängig nimmt nur zurück, was hier geändert wurde, auch nach einem Neuladen. */
+const PLATZ = (() => {
+  // Nicht randomUUID(): Das gibt es über eine Netzwerkadresse ohne HTTPS nicht.
+  const neu = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
+  try {
+    const da = sessionStorage.getItem('platz') ?? neu;
+    sessionStorage.setItem('platz', da);
+    return da;
+  } catch {
+    return neu;
+  }
+})();
+
+const unterwegs = new Set<Promise<unknown>>();
+/** Wartet, bis alles gespeichert ist, was gerade zum Kern unterwegs ist. */
+export async function allesAngekommen(): Promise<void> {
+  while (unterwegs.size) await Promise.allSettled(unterwegs);
+}
+
+function anfrage<T>(methode: string, pfad: string, koerper?: BodyInit, art?: string): Promise<T> {
+  const lauf = frage<T>(methode, pfad, koerper, art);
+  if (methode !== 'GET') {
+    unterwegs.add(lauf);
+    void lauf.catch(() => {}).then(() => unterwegs.delete(lauf));
+  }
+  return lauf;
+}
+
+async function frage<T>(methode: string, pfad: string, koerper?: BodyInit, art?: string): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(pfad, { method: methode, headers: art ? { 'Content-Type': art } : undefined, body: koerper });
+    res = await fetch(pfad, { method: methode, headers: { 'X-Grafiktool-Platz': PLATZ, ...(art ? { 'Content-Type': art } : {}) }, body: koerper });
   } catch {
     throw new ApiFehler('Keine Verbindung zum Grafiktool. Läuft das Programm noch?');
   }
@@ -70,7 +98,7 @@ export function liveVerbindung(beiNachricht: (n: ServerNachricht) => void, beiSt
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const verbinden = () => {
-    const dieser = (ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?bedienung`));
+    const dieser = (ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?bedienung&platz=${PLATZ}`));
     let letzte = 0;
     let zu = false;
     const verloren = () => {

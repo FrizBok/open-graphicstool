@@ -2,6 +2,7 @@
 // dazu die Live-Verbindung (WebSocket), über die alle Seiten den Zustand bekommen.
 
 import { existsSync, promises as fs } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
@@ -10,12 +11,12 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { gueltigeKennung, ordnerName } from './namen.ts';
-import { aendere, dupliziere, finde, lege, loesche, naechster, positionOhne, sortiere, teileGemeinsame, uebernehmeTabelle } from './ablauf.ts';
+import { aendere, dupliziere, finde, lege, loesche, mitGemeinsamen, naechster, positionOhne, sortiere, teileGemeinsame, uebernehmeTabelle } from './ablauf.ts';
 import { bauanleitung, schreibeClaudeMd } from './bauanleitung.ts';
 import { beobachteOrdner, fingerabdruck } from './beobachter.ts';
 import type { AusgabeDienst } from './ausgaben.ts';
 import { EingabeFehler } from './fehler.ts';
-import { exportiere, importiereText, importiereZip, KonfliktFehler, loescheMaz, loescheVorlage, neueVideoVorlage, speichereBild, speichereMaz, speichereVideo, speichereVorlage, produktionsDateien, vorlageAlsText, VorlagenFehler } from './import.ts';
+import { exportiere, importiereText, importiereZip, KonfliktFehler, loescheMaz, loescheVorlage, neueVideoVorlage, speichereBild, speichereMaz, speichereVideo, speichereVorlage, produktionsDateien, tauscheVorlagen, uebernehmeVorlagen, vorlageAlsText, VorlagenFehler, type ImportErgebnis } from './import.ts';
 import { pruefeListe } from './listen.ts';
 import type { FernDatei } from './kopie.ts';
 import { Notfall, type SendeStand } from './notfall.ts';
@@ -31,6 +32,8 @@ import type { Adresse, EbeneAusgabe, EbeneZustand, Eintrag, Feld, Felddaten, Fel
 import { leseTabelle } from './tabelle.ts';
 import { behalteUhren, normalisiereUhr, schalteUhr, stelleUhren } from './uhr.ts';
 import { Updates, type UpdateProgramm } from './updates.ts';
+import { kehreUm, Verlauf, type NeuerSchritt } from './verlauf.ts';
+import { titelVon } from '../ui/helfer.ts';
 import { bereinigeDaten, normalisiereWert } from './vorlage.ts';
 import { fremdeHerkunft, GRUENDE, istLokal, Zugriff } from './zugriff.ts';
 
@@ -159,9 +162,23 @@ async function leseEinstellungen(datei: string | undefined): Promise<Record<stri
   }
 }
 
+/** Was für „Rückgängig“ aufgehoben ist, gilt nur, solange das Programm läuft. */
+const ABLAGE = '.rueckgaengig-';
+async function raeumeAblagen(ordner: string): Promise<void> {
+  for (const name of await fs.readdir(ordner).catch(() => [])) if (name.startsWith(ABLAGE)) await fs.rm(path.join(ordner, name), { recursive: true, force: true }).catch(() => {});
+}
+
+/** Wie ein Schritt heißt und wessen er ist. `platz` null = nicht merken, zum Beispiel bei Befehlen aus Companion. */
+interface Merkzettel {
+  platz: string | null;
+  text: string;
+  schluessel?: string;
+}
+
 export async function starteKern(opt: KernOptionen): Promise<Kern> {
   const produktionen = new Produktionen(opt.produktionenOrdner);
   await produktionen.bereitstellen();
+  await raeumeAblagen(opt.produktionenOrdner);
   const sendung = new Sendung();
   let produktion: Produktion | null = null;
   let ablaufPosition: string | null = null;
@@ -269,6 +286,7 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
     const vorschau = JSON.stringify(fuerAusgabe(n, true));
     for (const ws of wss.clients) if (ws.readyState === ws.OPEN) ws.send(bedienplaetze.has(ws) ? alles : vorschauen.has(ws) ? vorschau : ausgabe);
   }
+  const verlauf = new Verlauf((ablage) => void fs.rm(ablage, { recursive: true, force: true }).catch((e: unknown) => console.warn('Aufgehobene Vorlage konnte nicht gelöscht werden:', e)));
   let zustandGeplant = false;
   /** Fasst mehrere Änderungen im selben Durchlauf zu einer Nachricht zusammen. */
   function verteileZustand(): void {
@@ -283,6 +301,7 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
       if (notfall.rolle === 'haupt' && sendung.stand().ebenen.length) hatGesendet = true;
       notfall.sendungGeaendert();
       verteile(zustand());
+      sendeVerlauf();
       steuerleitung.geaendert();
       if (produktion) opt.ausgaben?.setzeAufloesung(produktion.aufloesung);
     });
@@ -291,6 +310,17 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
   function sendeObsOffen(): void {
     const text = JSON.stringify(zustand());
     for (const ws of bedienplaetze.keys()) if (ws.readyState === ws.OPEN) ws.send(text);
+  }
+  /** Jeder Bedienplatz erfährt nur, was er selbst rückgängig machen kann, und nur, wenn sich daran etwas geändert hat. */
+  const verlaufGesendet = new WeakMap<WebSocket, string>();
+  function sendeVerlauf(an: Iterable<WebSocket> = bedienplaetze.keys()): void {
+    for (const ws of an) {
+      const platz = new URL(bedienplaetze.get(ws)?.url ?? '/', 'http://x').searchParams.get('platz') ?? '';
+      const text = JSON.stringify({ art: 'verlauf', ...verlauf.stand(platz, produktion?.id ?? null) } satisfies ServerNachricht);
+      if (ws.readyState !== ws.OPEN || verlaufGesendet.get(ws) === text) continue;
+      verlaufGesendet.set(ws, text);
+      ws.send(text);
+    }
   }
   /** Der Stand der Ausgabewege geht nur an Bedienoberflächen. */
   function sendeAusgaben(an: Iterable<WebSocket> = bedienplaetze.keys()): void {
@@ -443,6 +473,7 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
       sendeAusgaben([ws]);
       sendeNotfall([ws]);
       sendeUpdates([ws]);
+      sendeVerlauf([ws]);
     }
   });
   /** Das Fenster für das Tongerät sagt, ob es dort wirklich spielen kann. */
@@ -624,16 +655,98 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
     notfall.sendungGeaendert();
   }
 
+  // ----- Rückgängig -----
+
+  type Aenderung = NeuerSchritt extends infer S ? (S extends unknown ? Omit<S, 'platz' | 'produktion' | 'text' | 'schluessel' | 'zeit'> : never) : never;
+  function merke(zettel: Merkzettel | undefined, p: Produktion, aenderung: Aenderung): void {
+    if (!zettel?.platz) return;
+    verlauf.merke({ platz: zettel.platz, produktion: p.id, text: zettel.text, schluessel: zettel.schluessel ?? '', zeit: Date.now(), ...aenderung } as NeuerSchritt);
+  }
+  const titel = (p: Produktion, e: Eintrag) => `„${titelVon(e, vorlageAus(p, e.vorlage))}“`;
+  const aufSendung = (passt: (e: EbeneZustand) => boolean) => sendung.stand().ebenen.some(passt);
+
+  /** Nimmt den letzten Schritt dieses Bedienplatzes zurück oder wiederholt ihn. Zurück kommt, was die Bedienung danach zeigen soll. */
+  function geheImVerlauf(platz: string | null, richtung: 'zurueck' | 'vor'): Promise<{ text: string; eintrag?: string; liste?: string; vorlage?: string }> {
+    return nacheinander(async () => {
+      const p = produktion;
+      const s = platz && p ? verlauf.letzter(platz, p.id, richtung) : null;
+      if (!p || !s) throw new EingabeFehler(richtung === 'zurueck' ? 'Es gibt nichts mehr rückgängig zu machen.' : 'Es gibt nichts zu wiederholen.');
+      const paar = <T,>(alt: T, neu: T): [T, T] => (richtung === 'zurueck' ? [alt, neu] : [neu, alt]);
+      if (s.art === 'vorlagen') {
+        const namen = s.ids.map((id) => vorlageAus(p, id)?.name ?? id).join(', ');
+        if (aufSendung((e) => s.ids.includes(e.vorlage))) throw new EingabeFehler(`Die Vorlage „${namen}“ ist gerade auf Sendung. Blende die Grafik zuerst aus.`);
+        await tauscheVorlagen(produktionen, p.id, s.ids, s.ablage);
+        verlauf.verschiebe(s);
+        produktionenGeaendert();
+        await neuEinlesen();
+        return { text: s.text, vorlage: s.ids.find((id) => produktion?.vorlagen.some((v) => v.id === id)) };
+      }
+      if (s.art === 'liste') {
+        const [ziel, von] = paar(s.alt, s.neu);
+        const jetzt = p.listen.find((l) => l.id === s.id);
+        if (jetzt?.fehler.length) throw new EingabeFehler(`Die Liste ist beschädigt und wird nicht überschrieben. ${jetzt.fehler.join(' ')}`);
+        const neu = !ziel ? null : !jetzt || !von ? (jetzt ?? ziel) : { ...jetzt, name: jetzt.name === von.name ? ziel.name : jetzt.name, eintraege: kehreUm(jetzt.eintraege, ziel.eintraege, von.eintraege) };
+        if (neu) await produktionen.speichereListe(p.id, neu);
+        else if (jetzt) await produktionen.loescheListe(p.id, s.id);
+        verlauf.verschiebe(s);
+        setzeListe(p, s.id, neu);
+        return { text: s.text, liste: neu ? s.id : undefined };
+      }
+      if (p.ablaufFehler.length) throw new EingabeFehler(`ablauf.json ist beschädigt und wird nicht überschrieben. ${p.ablaufFehler.join(' ')}`);
+      const vorher = new Map(p.eintraege.map((e) => [e.id, e]));
+      const vorlagen = alleVorlagen(p);
+      let liste = kehreUm(p.eintraege, ...paar(s.alt, s.neu)).map((e) => (vorher.has(e.id) ? e : mitGemeinsamen(e, p.eintraege, vorlagen)));
+      // Eine Taste gehört immer nur einer Grafik. Hat sie inzwischen eine andere, behält die sie.
+      liste = liste.map((e) => (e.taste && vorher.get(e.id)?.taste !== e.taste && liste.some((x) => x !== e && x.taste === e.taste) ? { ...e, taste: '' } : e));
+      liste = teileGemeinsame(p.eintraege, liste, vorlagen);
+      const fehlt = p.eintraege.filter((e) => !liste.some((x) => x.id === e.id));
+      const laeuft = fehlt.find((e) => aufSendung((x) => x.eintrag === e.id));
+      if (laeuft) throw new EingabeFehler(`${titel(p, laeuft)} ist gerade auf Sendung. Blende die Grafik zuerst aus.`);
+      await produktionen.speichereAblauf(p.id, liste);
+      let rest = p.eintraege;
+      for (const e of fehlt) {
+        ablaufPosition = positionOhne(rest, e.id, ablaufPosition);
+        rest = rest.filter((x) => x !== e);
+      }
+      verlauf.verschiebe(s);
+      produktion = { ...p, eintraege: liste };
+      verteileZustand();
+      return { text: s.text, eintrag: (liste.find((e) => !vorher.has(e.id)) ?? liste.find((e) => JSON.stringify(e) !== JSON.stringify(vorher.get(e.id))))?.id };
+    });
+  }
+
+  /** Ändert Vorlagen der gewählten Produktion. `fn` hebt den alten Stand in `ablage` auf und nennt, was sich geändert hat. */
+  async function aendereVorlagen<T>(platz: string | null, fn: (ablage: string | undefined) => Promise<{ ergebnis: T; ids: string[]; text: string }>): Promise<T> {
+    const p = produktion;
+    const ablage = platz && p ? path.join(produktionen.ordner, `${ABLAGE}${randomUUID()}`) : undefined;
+    let gemerkt = false;
+    try {
+      const { ergebnis, ids, text } = await fn(ablage);
+      if (p && ablage && ids.length) {
+        await fs.mkdir(ablage, { recursive: true });
+        merke({ platz, text }, p, { art: 'vorlagen', ablage, ids });
+        gemerkt = true;
+      }
+      if (p && produktion?.id === p.id) await nacheinander(neuEinlesen);
+      return ergebnis;
+    } finally {
+      if (ablage && !gemerkt) await fs.rm(ablage, { recursive: true, force: true }).catch(() => {});
+    }
+  }
+  const importierte = (r: ImportErgebnis) => (r.art === 'vorlagen' ? r.vorlagen : r.art === 'einrichten' ? [r.vorlage] : []);
+  const vorlagenText = (ids: string[], was: string) => (ids.length === 1 ? `Vorlage „${vorlageVon(ids[0]!)?.name ?? ids[0]}“ ${was}` : `${ids.length} Vorlagen ${was}`);
+
   /** Ändert die vorbereiteten Grafiken der gewählten Produktion und speichert sie. */
-  function aendereAblauf<T>(fn: (p: Produktion) => { liste: Eintrag[]; ergebnis: T }): Promise<T> {
+  function aendereAblauf<T>(fn: (p: Produktion) => { liste: Eintrag[]; ergebnis: T; zettel?: Merkzettel }): Promise<T> {
     return nacheinander(async () => {
       const p = produktion;
       if (!p) throw new EingabeFehler('Es ist keine Produktion ausgewählt.');
       if (p.ablaufFehler.length) throw new EingabeFehler(`ablauf.json ist beschädigt und wird nicht überschrieben. ${p.ablaufFehler.join(' ')} Behebe den Fehler und lies die Produktion neu ein.`);
-      const { liste: roh, ergebnis } = fn(p);
+      const { liste: roh, ergebnis, zettel } = fn(p);
       const liste = teileGemeinsame(p.eintraege, roh, alleVorlagen(p));
       await produktionen.speichereAblauf(p.id, liste);
       produktion = { ...p, eintraege: liste };
+      merke(zettel, p, { art: 'eintraege', alt: p.eintraege, neu: liste });
       verteileZustand();
       return ergebnis;
     });
@@ -668,7 +781,7 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
    * Ein Knopfdruck ändert genau ein Feld: sofort auf Sendung, und bei vorbereiteten Grafiken auch gespeichert.
    * `fn` rechnet immer mit dem neuesten Stand, damit sich zwei Bedienplätze nicht gegenseitig überschreiben.
    */
-  async function schalteFeld<T extends Feldwert>(k: Record<string, unknown>, typ: Feldtyp | null, fn: (feld: Feld, wert: Feldwert | undefined) => T): Promise<T> {
+  async function schalteFeld<T extends Feldwert>(k: Record<string, unknown>, typ: Feldtyp | null, fn: (feld: Feld, wert: Feldwert | undefined) => T, platz: string | null = null): Promise<T> {
     const laufend = k.ebene === undefined ? undefined : sendung.ebene(pruefeEbene(k.ebene));
     if (k.ebene !== undefined && !laufend) throw new EingabeFehler(`Auf Ebene ${String(k.ebene)} läuft gerade keine Grafik.`);
     const id = laufend ? laufend.eintrag : k.eintrag;
@@ -686,7 +799,7 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
     const { wert, eintrag } = await aendereAblauf((p) => {
       const e = finde(p.eintraege, id);
       const neu = schalte(e.vorlage, e.daten);
-      return { liste: p.eintraege.map((x) => (x === e ? { ...e, daten: { ...e.daten, [feldId]: neu } } : x)), ergebnis: { wert: neu, eintrag: e } };
+      return { liste: p.eintraege.map((x) => (x === e ? { ...e, daten: { ...e.daten, [feldId]: neu } } : x)), ergebnis: { wert: neu, eintrag: e }, zettel: aufSendung((x) => x.eintrag === e.id) ? undefined : { platz, text: `${titel(p, e)} geändert`, schluessel: `${e.id}/${feldId}` } };
     });
     for (const e of sendung.stand().ebenen) if (e.eintrag === eintrag.id && e.vorlage === eintrag.vorlage) aktualisiere(e.ebene, { ...e.daten, [feldId]: wert });
     gleicheGemeinsameAb();
@@ -702,7 +815,9 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
     return neu;
   }
 
-  const bedieneUhr = (k: Record<string, unknown>) => schalteFeld(k, 'uhr', (f, wert) => schalteUhr(normalisiereUhr(wert) ?? (f.beispiel as Uhrwert), k, Date.now()));
+  /** Gemerkt wird nur das Einstellen vorher. Starten und Anhalten ist Bedienen und gehört nicht in „Rückgängig“. */
+  const bedieneUhr = (k: Record<string, unknown>, platz: string | null = null) =>
+    schalteFeld(k, 'uhr', (f, wert) => schalteUhr(normalisiereUhr(wert) ?? (f.beispiel as Uhrwert), k, Date.now()), k.aktion === 'setzen' ? platz : null);
 
   /** Zählt ein Zahlenfeld um `plus` weiter, zum Beispiel Tore oder den aktuellen Programmpunkt, oder setzt es auf `wert`. */
   const bedieneZahl = (k: Record<string, unknown>) =>
@@ -724,7 +839,7 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
     });
 
   /** Ersetzt den Inhalt einer Liste (oder legt sie an). Alle Grafiken mit dieser Liste ändern sich sofort mit. */
-  function speichereListe(id: string, inhalt: Record<string, unknown> | ((alt: Liste | undefined) => Record<string, unknown>)): Promise<Liste> {
+  function speichereListe(id: string, inhalt: Record<string, unknown> | ((alt: Liste | undefined) => Record<string, unknown>), platz: string | null = null): Promise<Liste> {
     return nacheinander(async () => {
       const p = produktion;
       if (!p) throw new EingabeFehler('Es ist keine Produktion ausgewählt.');
@@ -733,20 +848,26 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
       const neu = pruefeListe({ name: alt?.name, ...(typeof inhalt === 'function' ? inhalt(alt) : inhalt) });
       const liste: Liste = { id, name: neu.name || id, eintraege: neu.eintraege, fehler: [] };
       await produktionen.speichereListe(p.id, liste);
-      produktion = { ...p, listen: [...p.listen.filter((l) => l.id !== id), liste].sort((a, b) => a.name.localeCompare(b.name, 'de')) };
-      verteileZustand();
+      merke({ platz, text: `Liste „${alt?.name ?? liste.name}“ ${alt ? 'geändert' : 'angelegt'}` }, p, { art: 'liste', id, alt: alt ?? null, neu: liste });
+      setzeListe(p, id, liste);
       return liste;
     });
   }
 
+  function setzeListe(p: Produktion, id: string, liste: Liste | null): void {
+    produktion = { ...p, listen: [...p.listen.filter((l) => l.id !== id), ...(liste ? [liste] : [])].sort((a, b) => a.name.localeCompare(b.name, 'de')) };
+    verteileZustand();
+  }
+
   /** Löscht eine Liste. Die Bilder bleiben im Medienordner, Grafiken mit dieser Liste zeigen danach keine Logos mehr. */
-  function loescheListe(id: string): Promise<void> {
+  function loescheListe(id: string, platz: string | null): Promise<void> {
     return nacheinander(async () => {
       const p = produktion;
-      if (!p?.listen.some((l) => l.id === id)) throw new EingabeFehler('Diese Liste gibt es nicht mehr.');
+      const alt = p?.listen.find((l) => l.id === id);
+      if (!p || !alt) throw new EingabeFehler('Diese Liste gibt es nicht mehr.');
       await produktionen.loescheListe(p.id, id);
-      produktion = { ...p, listen: p.listen.filter((l) => l.id !== id) };
-      verteileZustand();
+      if (!alt.fehler.length) merke({ platz, text: `Liste „${alt.name}“ gelöscht` }, p, { art: 'liste', id, alt, neu: null });
+      setzeListe(p, id, null);
     });
   }
 
@@ -817,7 +938,7 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
       verteileZustand();
     },
     schritt: (ebene) => sendung.weiter(ebene),
-    uhr: bedieneUhr,
+    uhr: (k) => bedieneUhr(k),
     zahl: bedieneZahl,
     maz: bedieneMaz,
     setzeFeld,
@@ -853,6 +974,7 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
   async function api(req: IncomingMessage, res: ServerResponse, pfad: string[], params: URLSearchParams): Promise<void> {
     const methode = req.method ?? 'GET';
     const [bereich, a, b] = pfad;
+    const platz = String(req.headers['x-grafiktool-platz'] ?? '').slice(0, 100) || null;
 
     if (methode !== 'GET' && fremdeHerkunft(req)) throw new HttpFehler(403, 'Befehle von anderen Webseiten nimmt das Grafiktool nicht an.');
 
@@ -1020,6 +1142,10 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
         await loescheProduktion(a);
         return sendeJson(res, 200, { ok: true });
       }
+      if (methode === 'GET' && a && !b) {
+        if (!(await produktionen.existiert(a))) throw new HttpFehler(404, 'Diese Produktion gibt es nicht.');
+        return sendeJson(res, 200, await produktionen.lade(a));
+      }
       if (methode === 'GET' && a && b === 'medien') return sendeJson(res, 200, await produktionen.medien(a));
       // Die ganze Produktion als ZIP-Datei, zum Sichern oder für einen anderen PC.
       if (methode === 'GET' && a && b === 'export') {
@@ -1059,11 +1185,13 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
 
     // ZIP-Datei mit Vorlagen (für die gewählte Produktion) oder mit ganzen Produktionen
     if (bereich === 'import' && methode === 'POST' && !a) {
-      const ziel = produktion?.id ?? null;
       const zip = await leseRoh(req, MAX_ZIP, 'Die ZIP-Datei ist zu groß (höchstens 1 GB).');
-      const ergebnis = await importiereZip(produktionen, zip, { dateiname: params.get('name') ?? '', produktion: ziel, ersetzen: params.get('ersetzen') === '1' });
-      produktionenGeaendert();
-      if (ergebnis.art !== 'produktionen' && produktion?.id === ziel) await nacheinander(neuEinlesen);
+      const ergebnis = await aendereVorlagen(platz, async (ablage) => {
+        const r = await importiereZip(produktionen, zip, { dateiname: params.get('name') ?? '', produktion: produktion?.id ?? null, ersetzen: params.get('ersetzen') === '1', ablage });
+        produktionenGeaendert();
+        const ids = importierte(r);
+        return { ergebnis: r, ids, text: vorlagenText(ids, 'importiert') };
+      });
       return sendeJson(res, 201, ergebnis);
     }
 
@@ -1078,14 +1206,24 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
     if (bereich === 'vorlagen') {
       const ziel = produktion?.id;
       if (!ziel) throw new EingabeFehler('Es ist keine Produktion ausgewählt.');
-      const fertig = async () => {
-        if (produktion?.id === ziel) await nacheinander(neuEinlesen);
-      };
       // Vorlage als Text: Antwort aus dem Claude-Chat oder eine einzelne HTML-Datei.
       if (methode === 'POST' && a === 'text' && !b) {
         const k = await leseKoerper(req, MAX_VORLAGE);
-        const ergebnis = await importiereText(produktionen, String(k.text ?? ''), { name: String(k.name ?? ''), produktion: ziel, ersetzen: k.ersetzen === true, schrift: opt.beigaben?.schrift });
-        await fertig();
+        const ergebnis = await aendereVorlagen(platz, async (ablage) => {
+          const r = await importiereText(produktionen, String(k.text ?? ''), { name: String(k.name ?? ''), produktion: ziel, ersetzen: k.ersetzen === true, schrift: opt.beigaben?.schrift, ablage });
+          const ids = importierte(r);
+          return { ergebnis: r, ids, text: vorlagenText(ids, 'eingefügt') };
+        });
+        return sendeJson(res, 201, ergebnis);
+      }
+      // Vorlagen aus einer anderen Produktion holen.
+      if (methode === 'POST' && a === 'uebernehmen' && !b) {
+        const k = await leseKoerper(req);
+        const ids = Array.isArray(k.ids) ? k.ids.map(String) : [];
+        if (!gueltigeKennung(k.von) || !(await produktionen.existiert(k.von))) throw new EingabeFehler('Diese Produktion gibt es nicht mehr.');
+        if (k.von === ziel) throw new EingabeFehler('Diese Vorlage gehört schon zu dieser Produktion.');
+        const von = k.von;
+        const ergebnis = await aendereVorlagen(platz, async (ablage) => ({ ergebnis: await uebernehmeVorlagen(produktionen, von, ziel, ids, { ersetzen: k.ersetzen === true, ablage }), ids, text: vorlagenText(ids, 'übernommen') }));
         return sendeJson(res, 201, ergebnis);
       }
       if (methode === 'POST' && a === 'video' && !b) {
@@ -1100,30 +1238,38 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
       }
       if (methode === 'PUT' && a && !b) {
         const k = await leseKoerper(req, MAX_VORLAGE);
-        await speichereVorlage(produktionen, ziel, a, k.beschreibung, k.html);
-        await fertig();
+        await aendereVorlagen(platz, async (ablage) => {
+          const text = vorlagenText([a], 'geändert');
+          await speichereVorlage(produktionen, ziel, a, k.beschreibung, k.html, ablage);
+          return { ergebnis: null, ids: [a], text };
+        });
         return sendeJson(res, 200, { ok: true });
       }
       if (methode === 'DELETE' && a && !b) {
         if (sendung.stand().ebenen.some((e) => e.vorlage === a)) throw new EingabeFehler('Diese Vorlage ist gerade auf Sendung. Blende die Grafik zuerst aus.');
-        await loescheVorlage(produktionen, ziel, a);
-        await fertig();
+        await aendereVorlagen(platz, async (ablage) => {
+          const text = vorlagenText([a], 'gelöscht');
+          await loescheVorlage(produktionen, ziel, a, ablage);
+          return { ergebnis: null, ids: [a], text };
+        });
         return sendeJson(res, 200, { ok: true });
       }
     }
 
     if (bereich === 'listen' && methode === 'PUT' && a && !b) {
       if (!gueltigeKennung(a)) throw new HttpFehler(400, 'Der Name der Liste ist nicht erlaubt.');
-      return sendeJson(res, 200, await speichereListe(a, await leseKoerper(req)));
+      return sendeJson(res, 200, await speichereListe(a, await leseKoerper(req), platz));
     }
 
     if (bereich === 'listen' && methode === 'DELETE' && a && !b) {
-      await loescheListe(a);
+      await loescheListe(a, platz);
       return sendeJson(res, 200, { ok: true });
     }
 
+    if (bereich === 'verlauf' && methode === 'POST' && (a === 'zurueck' || a === 'vor') && !b) return sendeJson(res, 200, await geheImVerlauf(platz, a));
+
     if (bereich === 'maz' && methode === 'POST' && !a) return sendeJson(res, 200, bedieneMaz(await leseKoerper(req)));
-    if (bereich === 'uhr' && methode === 'POST' && !a) return sendeJson(res, 200, await bedieneUhr(await leseKoerper(req)));
+    if (bereich === 'uhr' && methode === 'POST' && !a) return sendeJson(res, 200, await bedieneUhr(await leseKoerper(req), platz));
     if (bereich === 'zahl' && methode === 'POST' && !a) return sendeJson(res, 200, await bedieneZahl(await leseKoerper(req)));
 
     if (bereich === 'ordner-oeffnen' && methode === 'POST') {
@@ -1141,7 +1287,7 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
         const k = await leseKoerper(req);
         const id = await aendereAblauf((p) => {
           const r = lege(p.eintraege, k, alleVorlagen(p));
-          return { liste: r.liste, ergebnis: r.id };
+          return { liste: r.liste, ergebnis: r.id, zettel: { platz, text: `${titel(p, finde(r.liste, r.id))} angelegt` } };
         });
         return sendeJson(res, 201, { id });
       }
@@ -1152,18 +1298,19 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
           if (!produktion) throw new EingabeFehler('Es ist keine Produktion ausgewählt.');
           return sendeJson(res, 200, uebernehmeTabelle(produktion.eintraege, k, produktion.vorlagen).ergebnis);
         }
-        return sendeJson(res, 200, await aendereAblauf((p) => uebernehmeTabelle(p.eintraege, k, p.vorlagen)));
+        return sendeJson(res, 200, await aendereAblauf((p) => ({ ...uebernehmeTabelle(p.eintraege, k, p.vorlagen), zettel: { platz, text: 'Tabelle übernommen' } })));
       }
       if (methode === 'PUT' && a === 'reihenfolge' && !b) {
         const k = await leseKoerper(req);
-        await aendereAblauf((p) => ({ liste: sortiere(p.eintraege, k.ids), ergebnis: null }));
+        await aendereAblauf((p) => ({ liste: sortiere(p.eintraege, k.ids), ergebnis: null, zettel: { platz, text: 'Reihenfolge geändert' } }));
         return sendeJson(res, 200, { ok: true });
       }
       if (methode === 'PUT' && a && !b) {
         const k = await leseKoerper(req);
         const neu = await aendereAblauf((p) => {
           const liste = aendere(p.eintraege, a, k, alleVorlagen(p));
-          return { liste, ergebnis: finde(liste, a) };
+          const felder = Object.keys({ ...k, ...(typeof k.daten === 'object' ? k.daten : null) }).filter((x) => x !== 'daten' && x !== 'aufSendung');
+          return { liste, ergebnis: finde(liste, a), zettel: { platz, text: `${titel(p, finde(p.eintraege, a))} geändert`, schluessel: `${a}/${felder.sort().join(',')}` } };
         });
         // Eine laufende Grafik ändert sich nur, wenn das ausdrücklich gewünscht ist.
         if (k.aufSendung === true) {
@@ -1179,14 +1326,14 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
         await aendereAblauf((p) => {
           const liste = loesche(p.eintraege, a);
           ablaufPosition = positionOhne(p.eintraege, a, ablaufPosition);
-          return { liste, ergebnis: null };
+          return { liste, ergebnis: null, zettel: { platz, text: `${titel(p, finde(p.eintraege, a))} gelöscht` } };
         });
         return sendeJson(res, 200, { ok: true });
       }
       if (methode === 'POST' && a && b === 'duplizieren') {
         const id = await aendereAblauf((p) => {
           const r = dupliziere(p.eintraege, a);
-          return { liste: r.liste, ergebnis: r.id };
+          return { liste: r.liste, ergebnis: r.id, zettel: { platz, text: `${titel(p, finde(p.eintraege, a))} dupliziert` } };
         });
         return sendeJson(res, 201, { id });
       }

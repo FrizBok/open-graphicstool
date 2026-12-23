@@ -8,6 +8,11 @@ import { aendern, senden } from './verbindung.ts';
 
 export const eintragPfad = (id: string) => `/api/eintraege/${encodeURIComponent(id)}`;
 
+/** Alle offenen Formulare, zum Beispiel für „Rückgängig“: erst speichern, dann den gespeicherten Stand zeigen. */
+const offene = new Set<{ sichern: () => Promise<boolean>; vergiss: () => void }>();
+export const sichereAlle = async () => (await Promise.all([...offene].map((x) => x.sichern()))).every(Boolean);
+export const vergissAlle = () => offene.forEach((x) => x.vergiss());
+
 export function useEntwurf(eintrag: Eintrag) {
   const { tu, merkeEintrag } = useDienste();
   /** Was gerade im Formular steht und den gespeicherten Stand überdeckt, bis das Feld verlassen ist. */
@@ -33,7 +38,14 @@ export function useEntwurf(eintrag: Eintrag) {
     });
     return speichert.current;
   };
-  useEffect(() => () => void sichern(), []);
+  useEffect(() => {
+    const x = { sichern, vergiss: () => setOffen((o) => Object.fromEntries(Object.entries(o).filter(([id]) => id in ungesichert.current))) };
+    offene.add(x);
+    return () => {
+      offene.delete(x);
+      void sichern();
+    };
+  }, []);
 
   return {
     daten: { ...eintrag.daten, ...offen } as Felddaten,

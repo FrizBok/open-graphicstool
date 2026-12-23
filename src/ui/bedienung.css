@@ -150,7 +150,8 @@ details[open] > summary { margin-bottom: 12px; }
 .reiter button[role='tab'] { padding: 8px 0; color: var(--leise); font-weight: 600; font-size: 17px; }
 .reiter button[aria-selected='true'] { color: var(--text); box-shadow: 0 2px 0 var(--text); }
 .liste .reiter { flex: none; padding: 12px 16px 0; }
-.liste > footer { flex: none; padding: 6px 8px; border-top: 1px solid var(--linie); }
+.liste > header.gestapelt { flex-direction: column; }
+.liste > footer { flex: none; display: flex; justify-content: space-between; align-items: center; padding: 6px 8px; border-top: 1px solid var(--linie); }
 .knopf.voll { flex: 1; }
 .vorlagenwahl .zeile { grid-template-columns: 84px minmax(0, 1fr); }
 .logos { grid-column: 2 / -1; padding: 20px 28px; overflow-y: auto; }
@@ -202,6 +203,12 @@ details[open] > summary { margin-bottom: 12px; }
 .jederzeit .stift { position: static; flex: none; height: auto; border-radius: 0 6px 6px 0; background: var(--flaeche); border-left: 1px solid var(--linie); }
 .kachel .bild { border-radius: 5px; outline: 2px solid transparent; outline-offset: 2px; }
 .kachel:hover:enabled .bild { outline-color: var(--rand); }
+.kachel.waehlbar[aria-pressed='true'] .bild { outline-color: var(--text); }
+.verlauf { display: flex; gap: 2px; }
+.symbol { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 6px; color: var(--leise); }
+.symbol svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.symbol:hover:enabled { color: var(--text); background: var(--hoch); }
+.symbol:disabled { opacity: 0.35; }
 .kachel:disabled, .schritt:disabled { opacity: 0.55; }
 .kachel .n { margin-top: 9px; }
 .kachel.an .bild { outline-color: var(--rot) !important; }

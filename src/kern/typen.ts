@@ -338,7 +338,14 @@ export interface NotfallNachricht extends NotfallStand {
   art: 'notfall';
 }
 
-export type ServerNachricht = ZustandNachricht | VorlagenFehlerNachricht | AusgabenNachricht | PegelNachricht | PulsNachricht | NotfallNachricht | UpdateNachricht;
+/** Was dieser Bedienplatz rückgängig machen und wiederholen kann, null = nichts. Nur an Bedienoberflächen. */
+export interface VerlaufNachricht {
+  art: 'verlauf';
+  zurueck: string | null;
+  vor: string | null;
+}
+
+export type ServerNachricht = VerlaufNachricht | ZustandNachricht | VorlagenFehlerNachricht | AusgabenNachricht | PegelNachricht | PulsNachricht | NotfallNachricht | UpdateNachricht;
 
 export interface Adresse {
   name: string;
