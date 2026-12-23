@@ -3,7 +3,8 @@
 // Ausgabe und Vorschau benutzen dieselbe Funktion, damit beide immer dasselbe zeigen.
 
 import { istSchleife, MAZ_ID, vorlageVon } from '../kern/maz.ts';
-import type { Felddaten, MazStand, Produktion, Uhrwert } from '../kern/typen.ts';
+import { normalisiereSpieluhr, spieluhrFuerVorlage } from '../kern/spieluhr.ts';
+import type { Dartswert, Felddaten, MazStand, Produktion, Spielwert, Uhrwert } from '../kern/typen.ts';
 
 /** Was die Seite für MAZen (maz.ts) zusätzlich zu ihren Feldern bekommt. */
 export interface MazDaten {
@@ -33,7 +34,11 @@ export function datenFuerVorlage(produktion: Produktion | null, vorlage: string,
     const w = daten[f.id];
     if ((f.typ === 'bild' || f.typ === 'video') && typeof w === 'string') daten[f.id] = dateiAdresse(w);
     else if (f.typ === 'uhr' && typeof w === 'object' && w) daten[f.id] = uhr(w as Uhrwert);
-    else if (f.typ === 'liste') {
+    else if (f.typ === 'spieluhr') daten[f.id] = spieluhrFuerVorlage(f.spieluhr!, normalisiereSpieluhr(f.spieluhr!, w ?? f.beispiel) ?? (f.beispiel as Spielwert), uhrVersatz);
+    else if (f.typ === 'darts' && typeof w === 'object' && w) {
+      const { vorher: _, ...stand } = w as Dartswert;
+      daten[f.id] = stand;
+    } else if (f.typ === 'liste') {
       const eintraege = produktion?.listen.find((l) => l.id === w)?.eintraege ?? [];
       daten[f.id] = eintraege.filter((x) => x.aktiv).map((x) => ({ id: x.id, name: x.name, text: x.text, bild: dateiAdresse(x.bild) }));
     }

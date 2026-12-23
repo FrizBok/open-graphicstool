@@ -4,8 +4,11 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { EbeneAusgabe, Eintrag, Feld, Felddaten, Uhrwert } from '../kern/typen.ts';
 import { useDienste, useJetzt } from './dienste.ts';
 import { eintragPfad, useEntwurf } from './entwurf.ts';
+import { istSpielwert } from '../kern/spieluhr.ts';
 import { Felder, type UhrEinstellung } from './felder.tsx';
-import { bedingungGilt, dauerText, formularwerte, gruppiert, passtZurSuche, restSekunden, titelAusDaten, titelVon, uhrzeitIn, unterzeile, vorlageVon } from './helfer.ts';
+import { DartsKnoepfe } from './darts.tsx';
+import { SpieluhrKnoepfe, type Ziel } from './spieluhr.tsx';
+import { bedingungGilt, dauerText, formularwerte, gruppiert, istUhrfeld, passtZurSuche, restSekunden, titelAusDaten, titelVon, uhrzeitIn, unterzeile, vorlageVon } from './helfer.ts';
 import { MazBedienung, MazRest } from './maz.tsx';
 import { aendern, senden } from './verbindung.ts';
 import { Vorschau, hatSchritte } from './vorschau.tsx';
@@ -132,6 +135,8 @@ export function Live({ sicht, onSicht }: { sicht: Sicht; onSicht: (s: Sicht) => 
 
   const treffer = (sicht === 'ablauf' ? ablauf : produktion.eintraege).filter((e) => passtZurSuche(e, produktion, suche));
   const jederzeit = produktion.eintraege.filter((e) => !e.imAblauf);
+  // Ein Spiel geht weiter, auch wenn der Spielstand gerade nicht zu sehen ist, zum Beispiel während einer anderen Grafik.
+  const spiele = produktion.eintraege.filter((e) => !laeuft(e.id) && e !== zuAendern && vorlageVon(produktion, e.vorlage)?.felder.some((f) => f.typ === 'spieluhr' || f.typ === 'darts'));
   return (
     <main id="live">
       <section class="alle">
@@ -176,6 +181,16 @@ export function Live({ sicht, onSicht }: { sicht: Sicht; onSicht: (s: Sicht) => 
             {zustand.ebenen.length === 0 && <p class="leerhinweis">Gerade ist nichts eingeblendet.</p>}
           </div>
         </div>
+        {spiele.map((e) => (
+          <div key={e.id} role="group" aria-label="Spiel">
+            <h2>{titelVon(e, vorlageVon(produktion, e.vorlage))}</h2>
+            <div class="laeuft">
+              <div class="lauf spiel">
+                <Spielknoepfe eintrag={e} />
+              </div>
+            </div>
+          </div>
+        ))}
         {sicht === 'ablauf' && jederzeit.length > 0 && (
           <div>
             <h2>Jederzeit</h2>
@@ -246,6 +261,8 @@ function Laufend({ ebene, oeffnen, onGeoeffnet }: { ebene: EbeneAusgabe; oeffnen
 
   const titel = eintrag ? titelVon({ ...eintrag, daten: ebene.daten }, vorlage) : titelAusDaten(vorlage, ebene.daten) || ebene.name;
   const uhren = vorlage?.felder.filter((f) => f.typ === 'uhr') ?? [];
+  const darts = vorlage?.felder.filter((f) => f.typ === 'darts') ?? [];
+  const spieluhren = vorlage?.felder.filter((f) => f.typ === 'spieluhr') ?? [];
   const zahlen = vorlage?.felder.filter((f) => f.knoepfe && bedingungGilt(f.wenn, ebene.daten)) ?? [];
   const liste = vorlage?.felder.filter((f) => f.typ === 'liste').map((f) => String(ebene.daten[f.id] ?? '')).find((id) => produktion.listen.some((l) => l.id === id));
 
@@ -266,7 +283,7 @@ function Laufend({ ebene, oeffnen, onGeoeffnet }: { ebene: EbeneAusgabe; oeffnen
   const uebernehmen = async (e: Event) => {
     e.preventDefault();
     if (!entwurf || !vorlage) return;
-    const daten = Object.fromEntries(vorlage.felder.filter((f) => f.typ !== 'uhr').map((f) => [f.id, entwurf[f.id]!]));
+    const daten = Object.fromEntries(vorlage.felder.filter((f) => !istUhrfeld(f)).map((f) => [f.id, entwurf[f.id]!]));
     const ok = await tu(async () => {
       for (const [feld, w] of Object.entries(neueUhren.current)) await senden('/api/uhr', { ebene: ebene.ebene, feld, aktion: 'setzen', ...w });
       if (eintrag) merkeEintrag(await aendern<Eintrag>(`/api/eintraege/${encodeURIComponent(eintrag.id)}`, { daten, aufSendung: true }));
@@ -276,8 +293,9 @@ function Laufend({ ebene, oeffnen, onGeoeffnet }: { ebene: EbeneAusgabe; oeffnen
   };
   const stelleUhrImEntwurf = (feld: string, w: UhrEinstellung) => {
     neueUhren.current[feld] = w;
-    const alt = entwurf?.[feld] as Uhrwert;
-    setEntwurf({ ...entwurf, [feld]: 'uhrzeit' in w ? { ...alt, modus: 'uhrzeit', uhrzeit: w.uhrzeit } : { ...alt, modus: 'dauer', dauer: w.dauer } });
+    const alt = entwurf?.[feld];
+    if (istSpielwert(alt)) return setEntwurf({ ...entwurf, [feld]: { ...alt, dauer: 'dauer' in w ? w.dauer : alt.dauer } });
+    setEntwurf({ ...entwurf, [feld]: 'uhrzeit' in w ? { ...(alt as Uhrwert), modus: 'uhrzeit', uhrzeit: w.uhrzeit } : { ...(alt as Uhrwert), modus: 'dauer', dauer: w.dauer } });
   };
 
   return (
@@ -312,6 +330,12 @@ function Laufend({ ebene, oeffnen, onGeoeffnet }: { ebene: EbeneAusgabe; oeffnen
           {ebene.maz && <MazBedienung ebene={ebene} eintrag={eintrag} />}
           {uhren.map((f) => (
             <UhrKnoepfe key={f.id} feld={f} daten={ebene.daten} ziel={{ ebene: ebene.ebene }} mitName={uhren.length > 1} />
+          ))}
+          {spieluhren.map((f) => (
+            <SpieluhrKnoepfe key={f.id} feld={f} daten={ebene.daten} ziel={{ ebene: ebene.ebene }} />
+          ))}
+          {darts.map((f) => (
+            <DartsKnoepfe key={f.id} feld={f} daten={ebene.daten} ziel={{ ebene: ebene.ebene }} />
           ))}
           {zahlen.map((f) => (
             <ZahlKnoepfe key={f.id} feld={f} daten={ebene.daten} ziel={{ ebene: ebene.ebene }} />
@@ -378,6 +402,7 @@ function Vorab({ eintrag, onZu }: { eintrag: Eintrag; onZu: () => void }) {
       {uhren.map((f) => (
         <UhrKnoepfe key={f.id} feld={f} daten={eintrag.daten} ziel={ziel} mitName={uhren.length > 1} />
       ))}
+      <Spielknoepfe eintrag={eintrag} />
       <div class="innen" onFocusOut={() => void feldVerlassen()}>
         <Felder vorlage={vorlage} daten={daten} kennung="vorab" onFeld={setzeFeld} onUhr={setzeUhr} />
       </div>
@@ -385,8 +410,25 @@ function Vorab({ eintrag, onZu }: { eintrag: Eintrag; onZu: () => void }) {
   );
 }
 
-/** Wen ein Schnellknopf meint: was auf einer Ebene läuft oder eine vorbereitete Grafik. */
-type Ziel = { ebene: number } | { eintrag: string };
+/** Spieluhr und Punkte einer Grafik, die gerade nicht auf Sendung ist. */
+function Spielknoepfe({ eintrag }: { eintrag: Eintrag }) {
+  const { produktion } = useDienste();
+  const felder = vorlageVon(produktion, eintrag.vorlage)?.felder ?? [];
+  const ziel = { eintrag: eintrag.id };
+  return (
+    <>
+      {felder.filter((f) => f.typ === 'spieluhr').map((f) => (
+        <SpieluhrKnoepfe key={f.id} feld={f} daten={eintrag.daten} ziel={ziel} />
+      ))}
+      {felder.filter((f) => f.typ === 'darts').map((f) => (
+        <DartsKnoepfe key={f.id} feld={f} daten={eintrag.daten} ziel={ziel} />
+      ))}
+      {felder.filter((f) => f.knoepfe && bedingungGilt(f.wenn, eintrag.daten)).map((f) => (
+        <ZahlKnoepfe key={f.id} feld={f} daten={eintrag.daten} ziel={ziel} />
+      ))}
+    </>
+  );
+}
 
 /** Schnellknöpfe für eine Zahl, zum Beispiel Tore oder den nächsten Programmpunkt. */
 function ZahlKnoepfe({ feld, daten, ziel }: { feld: Feld; daten: Felddaten; ziel: Ziel }) {

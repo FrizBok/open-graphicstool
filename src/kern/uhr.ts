@@ -60,10 +60,10 @@ export function stelleUhren(vorlage: Vorlage, daten: Felddaten, jetzt: number): 
   return neu;
 }
 
-/** Behält den Stand laufender Uhren bei, wenn ein Formular mit älterem Stand gespeichert wird. Uhren ändern sich nur über `schalteUhr`. */
+/** Behält den Stand laufender Uhren bei, wenn ein Formular mit älterem Stand gespeichert wird. Uhren und der Stand beim Darts ändern sich nur über eigene Befehle. */
 export function behalteUhren(vorlage: Vorlage, neu: Felddaten, bisher: Felddaten): Felddaten {
   const daten = { ...neu };
-  for (const f of vorlage.felder) if (f.typ === 'uhr' && bisher[f.id] !== undefined) daten[f.id] = bisher[f.id]!;
+  for (const f of vorlage.felder) if ((f.typ === 'uhr' || f.typ === 'spieluhr' || f.typ === 'darts') && bisher[f.id] !== undefined) daten[f.id] = bisher[f.id]!;
   return daten;
 }
 

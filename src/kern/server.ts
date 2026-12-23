@@ -28,8 +28,10 @@ import { Steuerleitung } from './steuerleitung.ts';
 import { berechneWerte, beschreibe, fuehreAus, type SteuerDienste, type SteuerQuelle } from './steuerung.ts';
 import { SYMBOLE } from './steuersymbole.ts';
 import { BILD_ARTEN, MAX_PEGEL, NDI_RATEN, PULS, SDI_ARTEN, SDI_FORMATE } from './typen.ts';
-import type { Adresse, EbeneAusgabe, EbeneZustand, Eintrag, Feld, Felddaten, Feldtyp, Feldwert, Info, Liste, MazStand, Produktion, ProduktionKurz, ServerNachricht, TonStand, TonWunsch, Uhrwert, Zugang, ZustandNachricht } from './typen.ts';
+import type { Adresse, EbeneAusgabe, EbeneZustand, Eintrag, Feld, Felddaten, Feldtyp, Feldwert, Info, Liste, MazStand, Produktion, ProduktionKurz, ServerNachricht, Dartswert, Spielwert, TonStand, TonWunsch, Uhrwert, Zugang, ZustandNachricht } from './typen.ts';
 import { leseTabelle } from './tabelle.ts';
+import { normalisiereDarts, schalteDarts } from './darts.ts';
+import { normalisiereSpieluhr, schalteSpieluhr } from './spieluhr.ts';
 import { behalteUhren, normalisiereUhr, schalteUhr, stelleUhren } from './uhr.ts';
 import { Updates, type UpdateProgramm } from './updates.ts';
 import { kehreUm, Verlauf, type NeuerSchritt } from './verlauf.ts';
@@ -781,27 +783,30 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
    * Ein Knopfdruck ändert genau ein Feld: sofort auf Sendung, und bei vorbereiteten Grafiken auch gespeichert.
    * `fn` rechnet immer mit dem neuesten Stand, damit sich zwei Bedienplätze nicht gegenseitig überschreiben.
    */
-  async function schalteFeld<T extends Feldwert>(k: Record<string, unknown>, typ: Feldtyp | null, fn: (feld: Feld, wert: Feldwert | undefined) => T, platz: string | null = null): Promise<T> {
+  async function schalteFeld<T extends Feldwert>(k: Record<string, unknown>, typ: Feldtyp | null, fn: (feld: Feld, wert: Feldwert | undefined) => T, platz: string | null = null, dabeiNull: (feld: Feld) => string[] = () => []): Promise<T> {
     const laufend = k.ebene === undefined ? undefined : sendung.ebene(pruefeEbene(k.ebene));
     if (k.ebene !== undefined && !laufend) throw new EingabeFehler(`Auf Ebene ${String(k.ebene)} läuft gerade keine Grafik.`);
     const id = laufend ? laufend.eintrag : k.eintrag;
     const feldId = String(k.feld ?? '');
     const schalte = (vorlage: string, daten: EbeneAusgabe['daten']) => {
-      const f = vorlageAusProduktion(vorlage).felder.find((x) => x.id === feldId && (typ === null || x.typ === typ));
+      const { felder } = vorlageAusProduktion(vorlage);
+      const f = felder.find((x) => x.id === feldId && (typ === null || x.typ === typ));
       if (!f) throw new EingabeFehler(`Die Vorlage hat kein Feld "${feldId}"${typ ? ` vom Typ "${typ}"` : ''}.`);
-      return fn(f, daten[feldId]);
+      const neu = fn(f, daten[feldId]);
+      const dazu = felder.filter((x) => x.typ === 'zahl' && dabeiNull(f).includes(x.id)).map((x) => [x.id, Math.max(0, x.min ?? 0)] as const);
+      return { neu, werte: { ...Object.fromEntries(dazu), [feldId]: neu } as Felddaten };
     };
     if (laufend && !produktion?.eintraege.some((e) => e.id === id)) {
-      const wert = schalte(laufend.vorlage, laufend.daten);
-      aktualisiere(laufend.ebene, { ...laufend.daten, [feldId]: wert });
-      return wert;
+      const { neu, werte } = schalte(laufend.vorlage, laufend.daten);
+      aktualisiere(laufend.ebene, { ...laufend.daten, ...werte });
+      return neu;
     }
-    const { wert, eintrag } = await aendereAblauf((p) => {
+    const { wert, werte, eintrag } = await aendereAblauf((p) => {
       const e = finde(p.eintraege, id);
-      const neu = schalte(e.vorlage, e.daten);
-      return { liste: p.eintraege.map((x) => (x === e ? { ...e, daten: { ...e.daten, [feldId]: neu } } : x)), ergebnis: { wert: neu, eintrag: e }, zettel: aufSendung((x) => x.eintrag === e.id) ? undefined : { platz, text: `${titel(p, e)} geändert`, schluessel: `${e.id}/${feldId}` } };
+      const { neu, werte } = schalte(e.vorlage, e.daten);
+      return { liste: p.eintraege.map((x) => (x === e ? { ...e, daten: { ...e.daten, ...werte } } : x)), ergebnis: { wert: neu, werte, eintrag: e }, zettel: aufSendung((x) => x.eintrag === e.id) ? undefined : { platz, text: `${titel(p, e)} geändert`, schluessel: `${e.id}/${feldId}` } };
     });
-    for (const e of sendung.stand().ebenen) if (e.eintrag === eintrag.id && e.vorlage === eintrag.vorlage) aktualisiere(e.ebene, { ...e.daten, [feldId]: wert });
+    for (const e of sendung.stand().ebenen) if (e.eintrag === eintrag.id && e.vorlage === eintrag.vorlage) aktualisiere(e.ebene, { ...e.daten, ...werte });
     gleicheGemeinsameAb();
     return wert;
   }
@@ -817,7 +822,19 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
 
   /** Gemerkt wird nur das Einstellen vorher. Starten und Anhalten ist Bedienen und gehört nicht in „Rückgängig“. */
   const bedieneUhr = (k: Record<string, unknown>, platz: string | null = null) =>
-    schalteFeld(k, 'uhr', (f, wert) => schalteUhr(normalisiereUhr(wert) ?? (f.beispiel as Uhrwert), k, Date.now()), k.aktion === 'setzen' ? platz : null);
+    schalteFeld<Feldwert>(
+      k,
+      null,
+      (f, wert) => {
+        if (f.typ === 'uhr') return schalteUhr(normalisiereUhr(wert) ?? (f.beispiel as Uhrwert), k, Date.now());
+        if (f.typ === 'spieluhr') return schalteSpieluhr(f.spieluhr!, normalisiereSpieluhr(f.spieluhr!, wert) ?? (f.beispiel as Spielwert), k, Date.now());
+        throw new EingabeFehler(`Die Vorlage hat kein Feld "${f.id}" vom Typ "uhr".`);
+      },
+      k.aktion === 'setzen' ? platz : null,
+      (f) => (k.aktion === 'abschnitt' && k.plus !== -1 ? (f.spieluhr?.dabeiNull ?? []) : []),
+    );
+
+  const bedieneDarts = (k: Record<string, unknown>) => schalteFeld(k, 'darts', (f, wert) => schalteDarts(normalisiereDarts(wert) ?? (f.beispiel as Dartswert), k));
 
   /** Zählt ein Zahlenfeld um `plus` weiter, zum Beispiel Tore oder den aktuellen Programmpunkt, oder setzt es auf `wert`. */
   const bedieneZahl = (k: Record<string, unknown>) =>
@@ -826,12 +843,13 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
       if (typeof zahl !== 'number' || !Number.isFinite(zahl)) throw new EingabeFehler('"plus" oder "wert" muss eine Zahl sein.');
       const neu = k.wert !== undefined ? zahl : Number(((typeof wert === 'number' ? wert : Number(f.beispiel)) + zahl).toPrecision(12));
       return Math.min(f.max ?? Infinity, Math.max(f.min ?? -Infinity, neu));
-    });
+    }, null, (f) => (typeof k.plus === 'number' && k.plus > 0 ? (f.dabeiNull ?? []) : []));
 
   /** Schreibt einen Wert von außen in ein Feld. Bei einer Auswahl gilt auch die Beschriftung. */
   const setzeFeld = (eintrag: string, feld: string, wert: string) =>
     schalteFeld({ eintrag, feld }, null, (f) => {
-      if (f.typ === 'uhr') throw new EingabeFehler('Einen Countdown änderst du mit „Countdown bedienen“.');
+      if (f.typ === 'darts') throw new EingabeFehler('Den Spielstand beim Darts änderst du im Bereich „Live“.');
+      if (f.typ === 'uhr' || f.typ === 'spieluhr') throw new EingabeFehler('Eine Uhr änderst du mit „Countdown bedienen“ oder „Spieluhr bedienen“.');
       const gesucht = wert.trim().toLowerCase();
       const neu = normalisiereWert(f, f.typ === 'auswahl' ? (f.optionen?.find((o) => o.wert === wert) ?? f.optionen?.find((o) => o.label.toLowerCase() === gesucht))?.wert : wert);
       if (neu === null) throw new EingabeFehler(`„${wert}“ passt nicht in das Feld „${f.label}“.`);
@@ -1270,6 +1288,7 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
 
     if (bereich === 'maz' && methode === 'POST' && !a) return sendeJson(res, 200, bedieneMaz(await leseKoerper(req)));
     if (bereich === 'uhr' && methode === 'POST' && !a) return sendeJson(res, 200, await bedieneUhr(await leseKoerper(req), platz));
+    if (bereich === 'darts' && methode === 'POST' && !a) return sendeJson(res, 200, await bedieneDarts(await leseKoerper(req)));
     if (bereich === 'zahl' && methode === 'POST' && !a) return sendeJson(res, 200, await bedieneZahl(await leseKoerper(req)));
 
     if (bereich === 'ordner-oeffnen' && methode === 'POST') {

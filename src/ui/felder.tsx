@@ -2,7 +2,8 @@
 
 import type { JSX } from 'preact';
 import { useRef, useState } from 'preact/hooks';
-import type { Feld, Felddaten, Feldwert, Uhrwert, Vorlage } from '../kern/typen.ts';
+import type { Feld, Felddaten, Feldwert, Spielwert, Uhrwert, Vorlage } from '../kern/typen.ts';
+import { istSpielwert } from '../kern/spieluhr.ts';
 import { useDienste, useJetzt } from './dienste.ts';
 import { formular, kurzesLabel } from './formular.ts';
 import { uhrzeitIn } from './helfer.ts';
@@ -145,6 +146,18 @@ function Eingabe({ feld, wert, kennung, onChange, onUhr }: { feld: Feld; wert: F
       );
     case 'uhr':
       return <UhrFeld id={id} uhr={(typeof wert === 'object' ? wert : feld.beispiel) as Uhrwert} onUhr={onUhr} />;
+    case 'spieluhr': {
+      const w = istSpielwert(wert) ? wert : (feld.beispiel as Spielwert);
+      return (
+        <div class="nebeneinander">
+          <Kommit id={id} type="number" min="0.5" max="240" step="0.5" wert={String(w.dauer / 60)} onFertig={(x) => Number(x) > 0 && onUhr({ dauer: Math.round(Number(x) * 60) })} />
+          Min.
+        </div>
+      );
+    }
+    // Gezählt wird im Bereich „Live“, dort stehen auch 501 oder 301 und die Legs.
+    case 'darts':
+      return <p class="leise">501 oder 301, Legs und Punkte stellst du unter „Live“ mit dem Stift ein.</p>;
     default:
       return <input id={id} type="text" value={text} onInput={(e) => onChange(e.currentTarget.value)} />;
   }

@@ -6,7 +6,7 @@ export interface Aufloesung {
   hoehe: number;
 }
 
-export const FELDTYPEN = ['text', 'mehrzeilig', 'zahl', 'bild', 'farbe', 'auswahl', 'uhr', 'liste'] as const;
+export const FELDTYPEN = ['text', 'mehrzeilig', 'zahl', 'bild', 'farbe', 'auswahl', 'uhr', 'spieluhr', 'darts', 'liste'] as const;
 /** "video" gibt es nur in der eingebauten Vorlage für MAZen, nicht in vorlage.json. */
 export type Feldtyp = (typeof FELDTYPEN)[number] | 'video';
 
@@ -32,6 +32,12 @@ export interface Feld {
   knoepfe?: { minus: string; plus: string };
   /** Das Feld und seine Schnellknöpfe erscheinen nur, wenn ein anderes Feld diesen oder einen dieser Werte hat. */
   wenn?: { feld: string; wert: string | string[] };
+  /** Nur bei "zahl": Diese Zahlen gehen auf 0, wenn der Plus-Knopf gedrückt wird, zum Beispiel die Punkte nach einem gewonnenen Satz. */
+  dabeiNull?: string[];
+  /** Nur bei "spieluhr". */
+  spieluhr?: Spieluhr;
+  /** Nur bei "darts": Textfelder mit den Namen der beiden Spieler. */
+  spieler?: [string, string];
   /** Felder mit demselben Namen haben in der ganzen Produktion denselben Inhalt, zum Beispiel "spendenstand". */
   gemeinsam?: string;
 }
@@ -49,8 +55,62 @@ export interface Uhrwert {
   rest: number;
 }
 
+/** Regeln eines Felds vom Typ "spieluhr", so wie sie in vorlage.json stehen. */
+export interface Spieluhr {
+  /** "auf" zählt über alle Abschnitte durch (Fußball), "ab" in jedem Abschnitt bis 0 (Basketball). */
+  richtung: 'auf' | 'ab';
+  /** Halbzeiten, Viertel oder Drittel. Mit eigener `dauer` in Sekunden, zum Beispiel für eine Verlängerung. */
+  abschnitte: { name: string; dauer?: number }[];
+  /** true: Nach dem Ende läuft die Uhr als Nachspielzeit weiter. Sonst bleibt sie stehen. */
+  nachspielzeit: boolean;
+  /** Mögliche Zeitstrafen in Sekunden. */
+  strafen: number[];
+  /** Länge einer Auszeit in Sekunden, 0 = keine. */
+  auszeit: number;
+  /** Textfelder mit den Namen der beiden Teams, für die Knöpfe. */
+  teams: [string, string];
+  /** Zahlen, die mit jedem neuen Abschnitt auf 0 gehen, zum Beispiel Teamfouls. */
+  dabeiNull: string[];
+}
+
+/** Stand eines Felds vom Typ "spieluhr". */
+export interface Spielwert {
+  /** Nummer des Abschnitts, 0 = der erste. */
+  abschnitt: number;
+  /** Eingestellte Länge eines Abschnitts in Sekunden. */
+  dauer: number;
+  /** Zeitpunkt, zu dem dieser Abschnitt bei 0 begonnen hätte (Uhr des Grafik-PCs). null = die Uhr steht. */
+  start: number | null;
+  /** Gespielte Millisekunden in diesem Abschnitt, wenn die Uhr steht. */
+  stand: number;
+  /** Angezeigte Nachspielzeit in Minuten. */
+  nachspiel: number;
+  /** Zeitstrafen. `ende` in Millisekunden Spielzeit seit Beginn des Spiels. */
+  strafen: { id: string; team: 0 | 1; ende: number }[];
+  auszeit: { team: 0 | 1; ende: number } | null;
+}
+
+export interface Dartsstand {
+  spieler: [{ rest: number; legs: number; saetze: number }, { rest: number; legs: number; saetze: number }];
+  /** Wer gerade wirft. */
+  dran: 0 | 1;
+  /** Wer dieses Leg angefangen hat. */
+  anwurf: 0 | 1;
+  /** Punkte der letzten Aufnahme, 0 auch nach dem Überwerfen, null = noch keine. */
+  letzter: number | null;
+}
+/** Stand eines Felds vom Typ "darts". */
+export interface Dartswert extends Dartsstand {
+  /** Punkte am Anfang eines Legs: 501 oder 301. */
+  punkte: number;
+  /** So viele Legs sind ein Satz. 0 = ohne Sätze. */
+  legsProSatz: number;
+  /** Stände davor, um eine falsche Eingabe zurückzunehmen. */
+  vorher: Dartsstand[];
+}
+
 /** Bei "liste" ist der Wert die Kennung der Liste. */
-export type Feldwert = string | number | Uhrwert;
+export type Feldwert = string | number | Uhrwert | Spielwert | Dartswert;
 export type Felddaten = Record<string, Feldwert>;
 
 /** Inhalt von vorlage.json nach der Prüfung, mit allen Standardwerten. */

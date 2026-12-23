@@ -7,7 +7,7 @@ import type { Blatt } from '../kern/tabelle.ts';
 import type { Feld, Felddaten } from '../kern/typen.ts';
 import { Dialog } from './dialoge.tsx';
 import { useDienste } from './dienste.ts';
-import { dateiStamm, startetImAblauf, startwerte, vorlageVon } from './helfer.ts';
+import { dateiStamm, istUhrfeld, startetImAblauf, startwerte, vorlageVon } from './helfer.ts';
 import { ApiFehler, ladeHoch, senden } from './verbindung.ts';
 import { MAZ_ARTEN } from './maz.tsx';
 import { istWebm } from './video.tsx';
@@ -355,7 +355,7 @@ function TabellenZiel({ datei, onFertig, onFehler }: { datei: File; onFertig: (e
   const vorlage = vorlageVon(produktion, vorlageId);
   const blatt = blaetter?.[blattNr];
   const kopf = blatt?.zeilen[0] ?? [];
-  const felder = vorlage?.felder.filter((f) => f.typ !== 'uhr' && f.typ !== 'liste' && !f.gruppe) ?? [];
+  const felder = vorlage?.felder.filter((f) => !istUhrfeld(f) && f.typ !== 'liste' && !f.gruppe) ?? [];
 
   // Spalten vorschlagen, sobald Blatt oder Vorlage feststehen.
   useEffect(() => {

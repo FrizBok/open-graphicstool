@@ -7,7 +7,8 @@ import { bedingungGilt, gruppeAus, gruppiert, restSekunden, dauerText, titelAusD
 import { naechster } from './ablauf.ts';
 import { EingabeFehler } from './fehler.ts';
 import { istSchleife, MAZ_ID, mazPosition } from './maz.ts';
-import { MAX_EBENE, type EbeneAusgabe, type Eintrag, type Feld, type Produktion, type ProduktionKurz, type Rolle, type Uhrwert } from './typen.ts';
+import { MAX_EBENE, type EbeneAusgabe, type Eintrag, type Feld, type Produktion, type ProduktionKurz, type Rolle, type Spielwert, type Uhrwert } from './typen.ts';
+import { anzeige, normalisiereSpieluhr, spieluhrLaeuft } from './spieluhr.ts';
 import { normalisiereUhr, stelleUhr } from './uhr.ts';
 
 // ----- Format -----
@@ -165,6 +166,12 @@ function felder(p: Produktion | null, passt: (f: Feld) => boolean): { e: Eintrag
 }
 const istUhr = (f: Feld) => f.typ === 'uhr';
 const istZahl = (f: Feld) => f.typ === 'zahl';
+const istSpieluhr = (f: Feld) => f.typ === 'spieluhr';
+const spielVon = (f: Feld, wert: unknown) => normalisiereSpieluhr(f.spieluhr!, wert) ?? (f.beispiel as Spielwert);
+const spielText = (f: Feld, w: Spielwert, jetzt: number) => {
+  const a = anzeige(f.spieluhr!, w, jetzt);
+  return a.ueber ? `${a.text} +${a.ueber}` : a.text;
+};
 
 /** Der Countdown, den man gerade sieht: auf der obersten Ebene mit einer Uhr. */
 function laufendeUhr(q: SteuerQuelle): { ebene: EbeneAusgabe; feld: Feld } | null {
@@ -220,6 +227,7 @@ export function beschreibe(q: SteuerQuelle, programm: string, symbole: Record<st
   const name = (e: Eintrag) => titelVon(e, vorlageVon(p!, e.vorlage));
   const uhren = felder(p, istUhr);
   const zahlen = felder(p, istZahl);
+  const spieluhren = felder(p, istSpieluhr);
   const listen = p?.listen ?? [];
 
   const GRAFIK = auswahl(
@@ -232,6 +240,7 @@ export function beschreibe(q: SteuerQuelle, programm: string, symbole: Record<st
   );
   const mitLaufend = (label: string, optionen: { wert: string; label: string }[]) => [{ wert: LAUFEND, label }, ...optionen];
   const UHR = auswahl('uhr', 'Countdown', mitLaufend('Countdown, der gerade auf Sendung ist', uhren.map(({ e, f, titel }) => ({ wert: feldId(e, f), label: `${titel}: ${ohneKlammer(f.label)}` }))));
+  const SPIELUHR = auswahl('spieluhr', 'Spieluhr', spieluhren.map(({ e, f, titel }) => ({ wert: feldId(e, f), label: `${titel}: ${ohneKlammer(f.label)}` })));
   const mazen = eintraege.filter((e) => e.vorlage === MAZ_ID);
   const MAZ = auswahl('maz', 'MAZ', mitLaufend('MAZ, die gerade auf Sendung ist', mazen.map((e) => ({ wert: e.id, label: name(e) }))));
   const LOGO = auswahl('eintrag', 'Eintrag', listen.flatMap((l) => l.eintraege.map((x) => ({ wert: `${l.id}/${x.id}`, label: `${l.name}: ${x.name || x.bild || x.id}` }))));
@@ -281,6 +290,22 @@ export function beschreibe(q: SteuerQuelle, programm: string, symbole: Record<st
         ]),
         { id: 'minuten', typ: 'zahl', label: 'Minuten (zum Abziehen mit Minus)', standard: 1, min: -1440, max: 1440, wenn: { option: 'aktion', werte: ['plus', 'ab-jetzt'] } },
         { id: 'uhrzeit', typ: 'text', label: 'Uhrzeit (HH:MM)', standard: '18:00', wenn: { option: 'aktion', werte: ['uhrzeit'] } },
+      ],
+    },
+    {
+      id: 'spieluhr',
+      name: 'Spieluhr bedienen',
+      hilfe: 'Wirkt sofort, auch wenn der Spielstand gerade nicht zu sehen ist.',
+      optionen: [
+        SPIELUHR,
+        auswahl('aktion', 'Aktion', [
+          { wert: 'umschalten', label: 'Start / Anhalten' },
+          { wert: 'start', label: 'Start' },
+          { wert: 'anhalten', label: 'Anhalten' },
+          { wert: 'plus', label: 'Angezeigte Zeit ändern' },
+          { wert: 'abschnitt', label: 'Nächster Abschnitt' },
+        ]),
+        { id: 'sekunden', typ: 'zahl', label: 'Sekunden (zum Zurückstellen mit Minus)', standard: 1, min: -3600, max: 3600, wenn: { option: 'aktion', werte: ['plus'] } },
       ],
     },
     {
@@ -352,6 +377,7 @@ export function beschreibe(q: SteuerQuelle, programm: string, symbole: Record<st
     { id: 'sendung', name: 'Irgendetwas ist auf Sendung', hilfe: '', optionen: [], aussehen: AUF_SENDUNG },
     { id: 'ebene', name: 'Ebene ist belegt', hilfe: '', optionen: [EBENE], aussehen: AUF_SENDUNG },
     { id: 'uhr', name: 'Countdown läuft', hilfe: '', optionen: [UHR], aussehen: AKTIV },
+    { id: 'spieluhr', name: 'Spieluhr läuft', hilfe: '', optionen: [SPIELUHR], aussehen: AKTIV },
     { id: 'maz', name: 'MAZ spielt gerade (nicht angehalten)', hilfe: '', optionen: [MAZ], aussehen: AKTIV },
     { id: 'listeneintrag', name: 'Sponsor oder Logo ist angeschaltet', hilfe: '', optionen: [LOGO], aussehen: EINGESCHALTET },
     { id: 'produktion', name: 'Produktion ist gewählt', hilfe: '', optionen: [PRODUKTION], aussehen: AKTIV },
@@ -375,6 +401,7 @@ export function beschreibe(q: SteuerQuelle, programm: string, symbole: Record<st
     ...plaetze.map(({ reihe, nr }) => ({ id: `${reihe}_${nr}`, name: `${reihe === 'ablauf' ? 'Ablauf' : 'Jederzeit'}, Platz ${nr}` })),
     ...eintraege.map((e) => ({ id: varId('grafik', e.id), name: `Titel der Grafik „${name(e)}“` })),
     ...uhren.map(({ e, f, titel }) => ({ id: varId('uhr', e.id, f.id), name: `Restzeit: ${titel}, ${ohneKlammer(f.label)}` })),
+    ...spieluhren.map(({ e, f, titel }) => ({ id: varId('spieluhr', e.id, f.id), name: `Spielzeit: ${titel}, ${ohneKlammer(f.label)}` })),
     ...zahlen.map(({ e, f, titel }) => ({ id: varId('zahl', e.id, f.id), name: `${titel}, ${ohneKlammer(f.label)}` })),
     ...listen.flatMap((l) => l.eintraege.map((x) => ({ id: varId('liste', l.id, x.id), name: `${l.name}: ${x.name || x.id}` }))),
   ];
@@ -430,6 +457,16 @@ export function beschreibe(q: SteuerQuelle, programm: string, symbole: Record<st
       return [
         taste(`uhr-${feldId(e, f)}`, 'uhren', { ...art, name: `${titel}: Start / Anhalten, zeigt die Restzeit`, text: `{${v}}`, ersatz: titel, druecken: uhr(feldId(e, f), 'start-stopp'), links: uhr(feldId(e, f), 'plus', -1), rechts: uhr(feldId(e, f), 'plus', 1), leuchtet: [{ rueckmeldung: 'uhr', werte: { uhr: feldId(e, f) }, aussehen: AKTIV }] }),
         ...[5, 10, 15].map((n) => taste(`uhr-${feldId(e, f)}-${n}`, 'uhren', { ...art, name: `${titel}: ab jetzt ${n} Minuten`, text: `Ab jetzt ${n} Min.`, druecken: uhr(feldId(e, f), 'ab-jetzt', n) })),
+      ];
+    }),
+
+    ...spieluhren.flatMap(({ e, f, titel }) => {
+      const id = feldId(e, f);
+      const art = { untergruppe: titel, symbol: 'uhr' };
+      const druck = (aktion: string, sekunden = 1): Aufruf[] => [{ befehl: 'spieluhr', werte: { spieluhr: id, aktion, sekunden } }];
+      return [
+        taste(`spieluhr-${id}`, 'uhren', { ...art, name: `${titel}: Spieluhr Start / Anhalten`, text: `{${varId('spieluhr', e.id, f.id)}}`, ersatz: 'Spieluhr', druecken: druck('umschalten'), links: druck('plus', -1), rechts: druck('plus', 1), leuchtet: [{ rueckmeldung: 'spieluhr', werte: { spieluhr: id }, aussehen: AKTIV }] }),
+        taste(`spieluhr-${id}-abschnitt`, 'uhren', { ...art, name: `${titel}: nächster Abschnitt`, text: 'Nächster Abschnitt', druecken: druck('abschnitt') }),
       ];
     }),
 
@@ -546,6 +583,11 @@ export function berechneWerte(q: SteuerQuelle, jetzt: number): Werte {
     v[varId('uhr', e.id, f.id)] = s.text;
     if (s.laeuft) an.add(`uhr:${feldId(e, f)}`);
   }
+  for (const { e, f } of felder(p, istSpieluhr)) {
+    const w = spielVon(f, e.daten[f.id]);
+    v[varId('spieluhr', e.id, f.id)] = spielText(f, w, jetzt);
+    if (spieluhrLaeuft(f.spieluhr!, w, jetzt)) an.add(`spieluhr:${feldId(e, f)}`);
+  }
   for (const { e, f } of felder(p, istZahl)) v[varId('zahl', e.id, f.id)] = Number(e.daten[f.id] ?? f.beispiel);
   for (const l of p?.listen ?? []) {
     for (const x of l.eintraege) {
@@ -561,7 +603,8 @@ export function berechneWerte(q: SteuerQuelle, jetzt: number): Werte {
 export const tickt = (q: SteuerQuelle, jetzt: number) =>
   q.ebenen.some((e) => e.maz?.start != null) ||
   q.ebenen.some((e) => vorlageVon(q.produktion!, e.vorlage)?.felder.some((f) => istUhr(f) && stelleUhr(uhrVon(f, e.daten[f.id]), jetzt).ziel !== null)) ||
-  felder(q.produktion, istUhr).some(({ e, f }) => stelleUhr(uhrVon(f, e.daten[f.id]), jetzt).ziel !== null);
+  felder(q.produktion, istUhr).some(({ e, f }) => stelleUhr(uhrVon(f, e.daten[f.id]), jetzt).ziel !== null) ||
+  felder(q.produktion, istSpieluhr).some(({ e, f }) => spieluhrLaeuft(f.spieluhr!, spielVon(f, e.daten[f.id]), jetzt));
 
 // ----- Befehle ausführen -----
 
@@ -609,6 +652,11 @@ export async function fuehreAus(d: SteuerDienste, befehl: unknown, werte: Record
     }
     case 'uhr':
       return bedieneUhr(d, q, werte, jetzt);
+    case 'spieluhr': {
+      const aktion = String(werte.aktion ?? 'umschalten');
+      await d.uhr({ ...trenneFeld(werte.spieluhr), aktion, ...(aktion === 'plus' && { sekunden: zahlAus(werte.sekunden, 'Die Sekunden') }) });
+      return;
+    }
     case 'maz': {
       const ziel = String(werte.maz ?? LAUFEND);
       const e = laufendeMaz(q, ziel);

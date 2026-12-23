@@ -83,15 +83,18 @@ export function formularwerte(felder: Feld[], daten: Felddaten): Felddaten {
   return neu;
 }
 
+/** Countdown, Spieluhr oder Darts. Alle drei ändern sich nur über eigene Befehle, nie mit dem Formular. */
+export const istUhrfeld = (f: Feld) => f.typ === 'uhr' || f.typ === 'spieluhr' || f.typ === 'darts';
+
 /** Gleicher Inhalt? Uhren zählen nicht mit, sie wirken immer sofort. */
 export function gleicherInhalt(felder: Feld[], a: Felddaten, b: Felddaten): boolean {
   const text = (w: Feldwert | undefined) => String(w ?? '');
-  return felder.every((f) => f.typ === 'uhr' || text(a[f.id]) === text(b[f.id]));
+  return felder.every((f) => istUhrfeld(f) || text(a[f.id]) === text(b[f.id]));
 }
 
 /** Werte, mit denen eine neue Grafik anfängt. Uhren setzt der Kern selbst. */
 export function startwerte(vorlage: Vorlage): Felddaten {
-  return Object.fromEntries(vorlage.felder.filter((f) => f.typ !== 'uhr').map((f) => [f.id, f.beispiel]));
+  return Object.fromEntries(vorlage.felder.filter((f) => !istUhrfeld(f)).map((f) => [f.id, f.beispiel]));
 }
 
 /** Sponsorenecke und Spielstand laufen neben dem Ablauf her, alles andere gehört hinein. */
