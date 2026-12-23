@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { after, before, beforeEach, test } from 'node:test';
-import type { Browser, BrowserContext, Page } from 'playwright';
+import type { Browser, BrowserContext, Frame, Page } from 'playwright';
 import WebSocket from 'ws';
 import { MAZ_ID, mazPosition } from '../../src/kern/maz.ts';
 import type { MazStand, ServerNachricht, ZustandNachricht } from '../../src/kern/typen.ts';
@@ -36,28 +36,46 @@ after(async () => {
   await t?.weg();
 });
 
-/** Neue Seite, die mitschreibt, wann der Testrechner selbst gestockt hat. */
+/** Neue Seite, die mitschreibt, wann der Testrechner selbst nicht nachkam: `takt` für die Seite, `film` für das Video. */
 async function neueSeite(): Promise<Page> {
   const seite = await (await kontext()).newPage();
   await seite.addInitScript(() => {
-    if (window !== top) return;
-    const haenger: { wann: number; dauer: number }[] = [];
-    (window as unknown as { haenger: typeof haenger }).haenger = haenger;
+    type Hinweis = { wann: number; dauer: number };
+    const takt: Hinweis[] = [];
+    const film: Hinweis[] = [];
+    Object.assign(window, { hinterher: { takt, film } });
     let zuletzt = Date.now();
+    let vorher: { jetzt: number; stelle: number; tempo: number; laeuft: boolean } | null = null;
     setInterval(() => {
-      const jetzt = Date.now();
-      if (jetzt - zuletzt > 100) haenger.push({ wann: jetzt, dauer: jetzt - zuletzt - 20 });
-      zuletzt = jetzt;
+      const wann = Date.now();
+      if (wann - zuletzt > 100) takt.push({ wann, dauer: wann - zuletzt - 20 });
+      zuletzt = wann;
+
+      // Das Video läuft im verlangten Tempo weiter, außer die Tonausgabe oder der Decoder des Rechners kommt nicht nach.
+      const v = document.querySelector<HTMLMediaElement>('video, audio');
+      if (!v || v.paused || v.seeking) return void (vorher = null);
+      const jetzt = performance.now();
+      const stelle = v.currentTime * 1000;
+      const weiter = vorher ? stelle - vorher.stelle : 0;
+      // Nach dem Start und nach jedem Sprung zählt es erst, wenn das Video wieder läuft. Springt es, beginnt das von vorn.
+      const sprung = weiter < 0 || weiter > 200 + 2 * (jetzt - (vorher?.jetzt ?? jetzt));
+      if (vorher?.laeuft && !sprung) film.push({ wann, dauer: (jetzt - vorher.jetzt) * vorher.tempo - weiter });
+      vorher = { jetzt, stelle, tempo: v.playbackRate, laeuft: !sprung && (vorher?.laeuft || weiter > 0) };
     }, 20);
   });
   return seite;
 }
 /**
- * So lange stand der Browser seit `seit` insgesamt still, in Millisekunden. Bei jedem Hänger bleibt das Video stehen, die Uhr läuft weiter.
- * Danach holt es auf, mit Ton absichtlich langsam. Um diese Zeit darf es deshalb zusätzlich abweichen. Auf einem ruhigen Rechner ist sie 0.
+ * So weit blieb der Testrechner seit `seit` selbst zurück, in Millisekunden. Um diese Zeit darf das Video zusätzlich abweichen, denn mit
+ * Ton holt es absichtlich langsam auf. Ein falsches Tempo oder ein falscher Sprung zählt nicht dazu. Bis 100 ms sind Messunschärfe und zählen nicht,
+ * auf einem ruhigen Rechner gelten also die Grenzen im Test selbst.
  */
-const gestockt = (seite: Page, seit: number) =>
-  seite.evaluate((s) => (window as unknown as { haenger: { wann: number; dauer: number }[] }).haenger.reduce((n, h) => n + (h.wann >= s ? h.dauer : 0), 0), seit);
+async function hinterher(seite: Page, seit: number): Promise<number> {
+  const summe = (f: Frame | undefined, art: 'takt' | 'film') =>
+    f?.evaluate(([s, a]) => (window as unknown as { hinterher: Record<string, { wann: number; dauer: number }[]> }).hinterher[a]!.reduce((n, h) => n + (h.wann >= s ? h.dauer : 0), 0), [seit, art] as const) ?? 0;
+  const groesste = Math.round(Math.max(await summe(seite.mainFrame(), 'takt'), await summe(mazRahmen(seite), 'film')));
+  return groesste > 100 ? groesste : 0;
+}
 
 async function oeffne(frage: string): Promise<Page> {
   const seite = await neueSeite();
@@ -97,8 +115,8 @@ test('MAZ läuft in allen Ausgaben an derselben Stelle, hörbar nur in OBS', asy
   const m = (await maz())!;
   for (const [name, seite] of Object.entries({ obs, hdmi, maske })) {
     const ab = await abweichung(seite, m, true);
-    const stand = await gestockt(seite, m.start!);
-    assert.ok(Math.abs(ab) < 120 + stand, `${name} weicht ${Math.round(ab)} ms ab, der Rechner stockte ${stand} ms`);
+    const stand = await hinterher(seite, m.start!);
+    assert.ok(Math.abs(ab) < 120 + stand, `${name} weicht ${Math.round(ab)} ms ab, der Rechner blieb ${stand} ms zurück`);
   }
   assert.deepEqual([(await film(obs)).stumm, (await film(hdmi)).stumm, (await film(maske)).stumm], [false, true, true]);
 
@@ -117,8 +135,8 @@ test('MAZ läuft in allen Ausgaben an derselben Stelle, hörbar nur in OBS', asy
     await warte(60);
   }
   const mitte = [...proben].sort((a, b) => a - b)[4]!;
-  const stand = await gestockt(spaet, eingestiegen);
-  assert.ok(Math.abs(mitte) < 70 + stand, `später geöffnet, weicht ab: ${proben.join(', ')} ms, der Rechner stockte ${stand} ms`);
+  const stand = await hinterher(spaet, eingestiegen);
+  assert.ok(Math.abs(mitte) < 70 + stand, `später geöffnet, weicht ab: ${proben.join(', ')} ms, der Rechner blieb ${stand} ms zurück`);
 
   await bediene('pause');
   await bediene('springen', { sekunden: 1.5 });
@@ -127,7 +145,7 @@ test('MAZ läuft in allen Ausgaben an derselben Stelle, hörbar nur in OBS', asy
   await bediene('start');
   await warte(700);
   const weiter = (await maz())!;
-  assert.ok(Math.abs(await abweichung(obs, weiter, true)) < 120 + (await gestockt(obs, weiter.start!)));
+  assert.ok(Math.abs(await abweichung(obs, weiter, true)) < 120 + (await hinterher(obs, weiter.start!)));
   for (const s of [hdmi, maske, spaet]) await s.context().close();
   await aus();
   assert.deepEqual(fehler, []);
@@ -166,8 +184,8 @@ test('Hängt ein Video beim Start, ist es eine Sekunde später wieder an der ric
     });
     const verlauf = proben.map((p) => [Math.round(p.nach), Math.round(p.stelle - mazPosition(m, false, p.jetzt))] as const);
     const danach = verlauf.filter(([nach]) => nach >= 1000 && nach <= 1400).map(([, ab]) => Math.abs(ab)).sort((a, b) => a - b);
-    const stand = await gestockt(seiten[i]!, m.start!);
-    assert.ok(danach[danach.length >> 1]! < 70 + stand, `${name}, der Rechner stockte ${stand} ms: ${verlauf.map((v) => v.join(':')).join(' ')}`);
+    const stand = await hinterher(seiten[i]!, m.start!);
+    assert.ok(danach[danach.length >> 1]! < 70 + stand, `${name}, der Rechner blieb ${stand} ms zurück: ${verlauf.map((v) => v.join(':')).join(' ')}`);
   }
   for (const s of seiten) await s.context().close();
 });
