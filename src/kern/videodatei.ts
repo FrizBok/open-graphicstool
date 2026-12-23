@@ -228,7 +228,10 @@ async function liesWebm(datei: FileHandle, groesse: number): Promise<Spuren> {
 
 // ----- Urteil -----
 
-function beurteile(s: Spuren): Befund {
+/** Darüber kommt vor allem OBS nicht mehr nach: Ein Sprung dauert dann Sekunden, und so lange fehlt der Ton. In Mbit/s. */
+const SCHWER_AB = 30;
+
+function beurteile(s: Spuren, groesse: number): Befund {
   const { dauer, breite, hoehe, transparent, video, audio } = s;
   const ton = audio !== null && AUDIO_GUT.includes(audio);
   let fehler = '';
@@ -237,6 +240,8 @@ function beurteile(s: Spuren): Befund {
   else if (!VIDEO_GUT.includes(video) && !HEVC.includes(video)) fehler = `Das Bildformat ${nameVon(video)} kann das Grafiktool nicht abspielen. ${BITTE}`;
   else if (!(dauer > 0)) fehler = `Die Länge des Videos steht nicht in der Datei, vielleicht wurde die Aufnahme abgebrochen. ${BITTE}`;
   else if (HEVC.includes(video)) hinweis = `H.265 läuft nicht auf jedem PC und nicht in OBS. Sicherer ist MP4 mit H.264.`;
+  const mbit = (groesse * 8) / 1000 / dauer;
+  if (!fehler && !hinweis && mbit > SCHWER_AB) hinweis = `Das Video hat ${Math.round(mbit)} Mbit/s. In OBS kann der Ton beim Start und beim Springen aussetzen. Sicherer ist ein Export in der Auflösung der Produktion mit höchstens 20 Mbit/s und einem Keyframe pro Sekunde.`;
   if (!fehler && audio !== null && !ton) hinweis = `Das Tonformat ${nameVon(audio)} kann das Grafiktool nicht abspielen, das Video bleibt stumm. ${BITTE}`;
   return { dauer: Math.round(dauer), breite, hoehe, ton, transparent, fehler, hinweis };
 }
@@ -246,7 +251,7 @@ export async function untersucheVideo(pfad: string): Promise<Befund> {
   try {
     const { size } = await datei.stat();
     const istWebm = (await lies(datei, 0, 4)).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]));
-    return beurteile(await (istWebm ? liesWebm(datei, size) : liesMp4(datei, size)));
+    return beurteile(await (istWebm ? liesWebm(datei, size) : liesMp4(datei, size)), size);
   } catch (e) {
     if (!(e instanceof Kaputt) && !(e instanceof RangeError)) throw e;
     return { dauer: 0, breite: 0, hoehe: 0, ton: false, transparent: false, fehler: `Die Datei ist kein lesbares Video oder noch nicht vollständig. ${BITTE}`, hinweis: '' };

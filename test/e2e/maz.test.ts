@@ -190,6 +190,43 @@ test('Hängt ein Video beim Start, ist es eine Sekunde später wieder an der ric
   for (const s of seiten) await s.context().close();
 });
 
+test('Braucht der Browser lange für einen Sprung, springt das Video einmal und nicht immer wieder', async () => {
+  const seite = await neueSeite();
+  // Ein 4K-Video braucht in OBS für jeden Sprung mehrere Sekunden, hier sind es 700 ms.
+  await seite.addInitScript(() => {
+    const { prototype } = HTMLMediaElement;
+    const stelle = Object.getOwnPropertyDescriptor(prototype, 'currentTime')!;
+    const springt = Object.getOwnPropertyDescriptor(prototype, 'seeking')!;
+    const wartend = new WeakSet<HTMLMediaElement>();
+    Object.assign(window, { spruenge: 0 });
+    Object.defineProperty(prototype, 'seeking', { get(this: HTMLMediaElement) { return wartend.has(this) || springt.get!.call(this); } });
+    Object.defineProperty(prototype, 'currentTime', {
+      get(this: HTMLMediaElement) { return stelle.get!.call(this) as number; },
+      set(this: HTMLMediaElement, ziel: number) {
+        (window as unknown as { spruenge: number }).spruenge++;
+        wartend.add(this);
+        setTimeout(() => (wartend.delete(this), stelle.set!.call(this, ziel)), 700);
+      },
+    });
+  });
+  await seite.goto(`${server.url}/ausgabe`);
+  await zeige({ ende: 'schleife' });
+  await bis(async () => !(await film(seite)).steht);
+  await warte(1000);
+  const spruenge = () => mazRahmen(seite)!.evaluate(() => (window as unknown as { spruenge: number }).spruenge);
+  const vorher = await spruenge();
+  await bediene('springen', { plus: 1.2 });
+  await warte(3500);
+  assert.equal((await spruenge()) - vorher, 1);
+  // Wer noch einmal springt, bekommt den Sprung sofort, auch wenn der vorige noch läuft.
+  await bediene('springen', { plus: 1.2 });
+  await warte(200);
+  await bediene('springen', { plus: 1.2 });
+  await warte(200);
+  assert.equal((await spruenge()) - vorher, 3);
+  await seite.context().close();
+});
+
 test('Ton: Schalter für OBS und vMix, Lautstärke, Vorschau immer stumm', async () => {
   const pegel: number[] = [];
   const ws = new WebSocket(`${server.url.replace('http', 'ws')}/ws?bedienung`);

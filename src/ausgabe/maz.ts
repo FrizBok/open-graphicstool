@@ -7,6 +7,9 @@ import type { MazDaten } from './daten.ts';
 
 /** Ab dieser Abweichung springt das Video, darunter läuft es kurz etwas schneller oder langsamer. */
 const SPRUNG = 0.4;
+/** Dauert ein Sprung länger, in Sekunden, gilt das Video auf diesem PC als schwer. Ein 4K-Video in OBS braucht dafür mehrere
+ *  Sekunden, in denen kein Ton kommt. Dann springt die Seite nur noch nach, wenn es sich lohnt. */
+const SCHWER = 0.25;
 const BLENDE = 500;
 /** Folgen im angehaltenen Video zwei Sprünge zu dicht aufeinander, bleibt in Chromium das alte Bild stehen. */
 const RUHE = 80;
@@ -34,6 +37,11 @@ let gestartet = false;
 /** So viel Zeit braucht ein Sprung auf diesem PC, in Sekunden. */
 let anlauf = 0.05;
 let gesprungen = 0;
+/** So lange hat der letzte Sprung gedauert, vor dem ersten das Laden. In Sekunden, sinkt nur langsam. */
+let sprungdauer = 0;
+let geladenAb = 0;
+/** Der Kern hat eine neue Stelle vorgegeben. Dorthin springt das Video immer. */
+let neueStelle = false;
 /** So oft darf das Video nach dem Start oder Einsteigen noch genau nachspringen. Danach fiele es im Ton auf. */
 let nachspruenge = 0;
 /** Ab dieser Abweichung lohnt sich das, in Sekunden. */
@@ -67,6 +75,11 @@ function springe(ziel: number): void {
   film.playbackRate = 1;
   gesprungen = performance.now();
   film.currentTime = ziel;
+}
+
+/** Ab dieser Abweichung lohnt sich ein Sprung, den niemand verlangt hat. */
+function geduld(): number {
+  return sprungdauer > SCHWER ? Math.max(SPRUNG, 2 * sprungdauer) : SPRUNG;
 }
 
 /** Bringt das Video an die Stelle, die der Kern vorgibt. Läuft mehrmals pro Sekunde. */
@@ -107,9 +120,21 @@ function regle(): void {
     if (film.paused && !film.ended) springe(Math.max(0, laenge - 0.04));
     return zeige();
   }
+  const schwer = sprungdauer > SCHWER;
+  let ab = ziel - film.currentTime;
+  if (schleife) ab -= Math.round(ab / laenge) * laenge;
+  if (neueStelle && !film.paused) {
+    neueStelle = false;
+    if (Math.abs(ab) > SPRUNG) {
+      nachspruenge = 2;
+      genauAb = 0.06;
+      return steigeEin(ziel, laenge);
+    }
+  }
   if (film.seeking) return;
   if (film.paused) {
-    if (Math.abs(film.currentTime - ziel) > 0.1) {
+    neueStelle = false;
+    if (Math.abs(film.currentTime - ziel) > (schwer ? geduld() : 0.1)) {
       steigeEin(ziel, laenge);
       nachspruenge = 2;
       genauAb = 0.06;
@@ -117,6 +142,7 @@ function regle(): void {
       // Auf langsamen PCs hängt ein Video beim Start. Hörbar würde es das nur über viele Sekunden aufholen.
       nachspruenge = 2;
       genauAb = 0.12;
+      gesprungen = 0;
     }
     losgelaufen = performance.now();
     starte();
@@ -124,16 +150,16 @@ function regle(): void {
   }
   zeige();
 
-  let ab = ziel - film.currentTime;
-  if (schleife) ab -= Math.round(ab / laenge) * laenge;
   // Nach einem Sprung kurz abwarten, dann daraus lernen, wie lange er gedauert hat.
   if (gesprungen) {
-    if (performance.now() - gesprungen < 250) return;
+    if (performance.now() - Math.max(gesprungen, schwer ? angekommen : 0) < 250) return;
     gesprungen = 0;
-    anlauf = Math.min(0.5, Math.max(0, anlauf + ab));
+    anlauf = Math.min(3, Math.max(0, anlauf + ab));
   }
-  const genau = nachspruenge > 0 && Math.abs(ab) > genauAb;
-  if (genau || Math.abs(ab) > SPRUNG) {
+  const genau = !schwer && nachspruenge > 0 && Math.abs(ab) > genauAb;
+  // Kommt ein PC mit dem Video nicht nach, hilft auch Springen nicht. Dann soll wenigstens lange Ton zu hören sein.
+  const erholt = !schwer || performance.now() - angekommen > sprungdauer * 10_000;
+  if (genau || (erholt && Math.abs(ab) > geduld())) {
     nachspruenge = genau ? nachspruenge - 1 : 2;
     genauAb = 0.06;
     return steigeEin(ziel, laenge);
@@ -178,7 +204,10 @@ const fenster = window as unknown as Record<'update' | 'play' | 'sofort' | 'stop
 
 fenster.update = (json) => {
   const alt = daten.video;
+  const vorher = daten.stand?.start;
   daten = { ...daten, ...(JSON.parse(json || '{}') as Partial<MazDaten>) };
+  // Die Uhren zweier PCs gleichen sich laufend um ein paar Millisekunden an, das ist keine neue Stelle.
+  if (daten.stand && Math.abs((daten.stand.start ?? 0) - (vorher ?? 0)) > 100) neueStelle = true;
   film.volume = Math.min(1, Math.max(0, daten.lautstaerke / 100));
   film.loop = daten.schleife;
   if (!daten.stand) {
@@ -188,6 +217,8 @@ fenster.update = (json) => {
   wurzel.classList.toggle('deckend', !!daten.video && !daten.transparent);
   if (daten.video !== alt) {
     wurzel.querySelector('canvas')?.remove();
+    sprungdauer = 0;
+    geladenAb = performance.now();
     if (daten.video) film.src = daten.video;
     else {
       film.removeAttribute('src');
@@ -230,6 +261,10 @@ fenster.stop = () => {
   }, 20);
 };
 
-film.addEventListener('seeked', () => (angekommen = performance.now()));
+film.addEventListener('loadeddata', () => (sprungdauer = (performance.now() - geladenAb) / 1000));
+film.addEventListener('seeked', () => {
+  angekommen = performance.now();
+  if (gesprungen) sprungdauer = Math.max((angekommen - gesprungen) / 1000, sprungdauer / 2);
+});
 for (const art of ['loadedmetadata', 'loadeddata', 'seeked', 'canplay']) film.addEventListener(art, () => (standbild(), regle()));
 setInterval(regle, 100);
