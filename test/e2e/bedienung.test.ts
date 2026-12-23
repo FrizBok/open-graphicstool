@@ -266,40 +266,49 @@ test('Produktionen archivieren, zurückholen und löschen, auch die offene und d
   const da = (id: string) => fs.access(path.join(t.pfad, 'Produktionen', id)).then(() => true, () => false);
   const dialog = ui.getByRole('dialog', { name: 'Produktion und Ausgabe' });
   const knopf = (name: string) => ui.getByRole('button', { name, exact: true });
+  /** Öffnet das Menü „⋯“ einer Produktion und klickt darin. */
+  const mehr = async (name: string, was: string) => {
+    await knopf(`Mehr zu ${name}`).click();
+    await knopf(`${name} ${was}`).click();
+  };
   const { id } = await lege('bauchbinde', { name: 'Läuft' });
   await befehl(server, `/api/eintraege/${id}/zeigen`);
   await ui.goto(server.url);
   await ui.getByTitle('Produktion und Ausgabe').click();
-  await dialog.getByText('Solange etwas auf Sendung ist').waitFor();
+  await knopf('Mehr zu Beispiel-Produktion').click();
+  await knopf('Beispiel-Produktion löschen').waitFor();
   assert.ok(await knopf('Beispiel-Produktion löschen').isDisabled(), 'was auf Sendung ist, lässt sich nicht löschen');
   assert.ok(await knopf('Beispiel-Produktion archivieren').isDisabled());
+  await ui.keyboard.press('Escape');
+  await knopf('Beispiel-Produktion löschen').waitFor({ state: 'hidden' });
+  assert.ok(await dialog.isVisible(), 'Esc schließt nur das Menü');
   await befehl(server, '/api/sendung/aus');
 
-  await knopf('Messe archivieren').click();
+  await mehr('Messe', 'archivieren');
   await dialog.getByText('Archiv (1)').click();
-  await knopf('Messe zurückholen').click();
+  await mehr('Messe', 'zurückholen');
   await knopf('Messe öffnen').waitFor();
 
-  await knopf('Turnier löschen').click();
+  await mehr('Turnier', 'löschen');
   const frage = ui.getByRole('dialog', { name: 'Produktion „Turnier“ löschen?' });
   await frage.getByText('nicht rückgängig').waitFor();
   await frage.getByRole('button', { name: 'Abbrechen' }).click();
   assert.ok(await da('Turnier'));
-  await knopf('Turnier löschen').click();
+  await mehr('Turnier', 'löschen');
   await frage.getByRole('button', { name: 'Löschen' }).click();
-  await knopf('Turnier löschen').waitFor({ state: 'detached' });
+  await knopf('Turnier öffnen').waitFor({ state: 'detached' });
   assert.equal(await da('Turnier'), false);
 
   // Die offene archivieren: Die nächste öffnet sich, der Dialog bleibt.
-  await knopf('Beispiel-Produktion archivieren').click();
+  await mehr('Beispiel-Produktion', 'archivieren');
   await dialog.getByRole('heading', { name: 'Messe' }).waitFor();
-  await knopf('Messe löschen').click();
+  await mehr('Messe', 'löschen');
   await ui.getByRole('dialog', { name: 'Produktion „Messe“ löschen?' }).getByRole('button', { name: 'Löschen' }).click();
 
   // Keine mehr offen: Das Archiv ist trotzdem erreichbar.
   const leer = ui.getByRole('dialog', { name: 'Neue Produktion' });
   await leer.getByText('Archiv (1)').click();
-  await leer.getByRole('button', { name: 'Beispiel-Produktion zurückholen' }).click();
+  await mehr('Beispiel-Produktion', 'zurückholen');
   await leer.getByRole('button', { name: 'Beispiel-Produktion öffnen' }).click();
   await bis(async () => (await stand()).produktion?.id === 'Beispiel-Produktion');
   await leer.waitFor({ state: 'detached' });

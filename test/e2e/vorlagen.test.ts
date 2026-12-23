@@ -199,6 +199,7 @@ test('Vorlagen aus dem Ordner erscheinen von selbst, mit Hinweisen für Claude',
 test('ganze Produktion als ZIP sichern und wieder einlesen', async () => {
   await ui.goto(server.url);
   await ui.getByRole('button', { name: 'Beispiel-Produktion' }).click();
+  await ui.getByRole('button', { name: /^Mehr zu/ }).first().click();
   const [laden] = await Promise.all([ui.waitForEvent('download'), ui.getByRole('link', { name: 'Als ZIP sichern' }).click()]);
   assert.match(laden.suggestedFilename(), /\.zip$/);
   const datei = path.join(t.pfad, 'sicherung.zip');

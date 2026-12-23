@@ -35,6 +35,7 @@ test('das Programm startet, legt die Beispiel-Produktion an und blendet ein, lö
     assert.equal(einstellungen.produktion, 'Beispiel-Produktion');
 
     await fenster.getByTitle('Produktion und Ausgabe').click();
+    await fenster.getByRole('button', { name: 'Mehr zu Beispiel-Produktion' }).click();
     await fenster.getByRole('button', { name: 'Beispiel-Produktion löschen' }).click();
     const frage = fenster.getByRole('dialog', { name: 'Produktion „Beispiel-Produktion“ löschen?' });
     await frage.getByText('Papierkorb').waitFor();

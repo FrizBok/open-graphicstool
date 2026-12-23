@@ -2,7 +2,7 @@
 // Ein neuer Ausgabeweg bekommt eine eigene Seite: Name in SEITEN, Stand in `stand`, Inhalt in `inhalt`.
 
 import type { ComponentChildren } from 'preact';
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { AUFLOESUNGEN, MAX_SEITE, MIN_SEITE, STANDARD_AUFLOESUNG, type Adresse, type Aufloesung, type AusgabenStand, type Info, type NotfallStand, type Produktion, type ProduktionKurz, type TonStand, type UpdateStand, type ZugriffEinstellung } from '../kern/typen.ts';
 import { Bildschirme, Ndi, Sdi } from './ausgabewege.tsx';
 import { Dialog } from './dialoge.tsx';
@@ -107,14 +107,52 @@ interface Verwalten {
   onLoeschen: (p: ProduktionKurz) => void;
 }
 
+/** „⋯“ mit allem, was man selten braucht. Schließt bei jedem Klick und mit Esc. */
+function Mehr({ zu, children }: { zu: string; children: ComponentChildren }) {
+  const id = useId();
+  const knopf = useRef<HTMLButtonElement>(null);
+  const menue = useRef<HTMLDivElement>(null);
+  // Das Menü liegt über allem und wird deshalb am Fenster ausgerichtet: unter dem Knopf, bei wenig Platz darüber.
+  const richteAus = () => {
+    const k = knopf.current!.getBoundingClientRect();
+    const oben = k.bottom + 200 > innerHeight;
+    Object.assign(menue.current!.style, { right: `${document.documentElement.clientWidth - k.right}px`, top: oben ? 'auto' : `${k.bottom + 4}px`, bottom: oben ? `${innerHeight - k.top + 4}px` : 'auto' });
+  };
+  useEffect(() => {
+    // Beim Scrollen bliebe es sonst stehen.
+    const zuklappen = () => menue.current?.matches(':popover-open') && menue.current.hidePopover();
+    addEventListener('scroll', zuklappen, true);
+    addEventListener('resize', zuklappen);
+    return () => {
+      removeEventListener('scroll', zuklappen, true);
+      removeEventListener('resize', zuklappen);
+    };
+  }, []);
+  return (
+    <>
+      <button type="button" ref={knopf} class="knopf mehr" aria-label={`Mehr zu ${zu}`} title="Mehr" popovertarget={id}>
+        ⋯
+      </button>
+      <div id={id} ref={menue} class="mehrmenue" popover="auto" onBeforeToggle={(e) => e.newState === 'open' && richteAus()} onClick={() => menue.current!.hidePopover()}>
+        {children}
+      </div>
+    </>
+  );
+}
+
 /** Alle Produktionen außer der offenen, das Archiv darunter zugeklappt. */
 function Produktionsliste({ produktionen, onWahl, onArchiv, onLoeschen }: { produktionen: ProduktionKurz[]; onWahl: (id: string) => void } & Verwalten) {
-  const loeschen = (p: ProduktionKurz) => (
-    <button class="knopf still" aria-label={`${p.name} löschen`} onClick={() => onLoeschen(p)}>
-      Löschen
-    </button>
-  );
   const archiv = produktionen.filter((p) => p.archiviert);
+  const mehr = (p: ProduktionKurz) => (
+    <Mehr zu={p.name}>
+      <button aria-label={`${p.name} ${p.archiviert ? 'zurückholen' : 'archivieren'}`} onClick={() => onArchiv(p, !p.archiviert)}>
+        {p.archiviert ? 'Zurückholen' : 'Archivieren'}
+      </button>
+      <button aria-label={`${p.name} löschen`} onClick={() => onLoeschen(p)}>
+        Löschen
+      </button>
+    </Mehr>
+  );
   return (
     <>
       <ul class="prodliste">
@@ -122,32 +160,21 @@ function Produktionsliste({ produktionen, onWahl, onArchiv, onLoeschen }: { prod
           .filter((p) => !p.archiviert)
           .map((p) => (
             <li key={p.id}>
-              <button class="zeigt" aria-label={`${p.name} öffnen`} onClick={() => onWahl(p.id)}>
-                <span class="n">{p.name}</span>
-                <span class="leise klein">{aufloesungText(p.aufloesung)}</span>
-                <span class="oeffnen">Öffnen</span>
+              <button class="n" aria-label={`${p.name} öffnen`} title="Öffnen" onClick={() => onWahl(p.id)}>
+                {p.name}
               </button>
-              <button class="knopf still" aria-label={`${p.name} archivieren`} onClick={() => onArchiv(p, true)}>
-                Archivieren
-              </button>
-              {loeschen(p)}
+              {mehr(p)}
             </li>
           ))}
       </ul>
       {archiv.length > 0 && (
-        <details>
+        <details class="archiv">
           <summary>Archiv ({archiv.length})</summary>
           <ul class="prodliste">
             {archiv.map((p) => (
               <li key={p.id}>
-                <span class="zeigt">
-                  <span class="n">{p.name}</span>
-                  <span class="leise klein">{aufloesungText(p.aufloesung)}</span>
-                </span>
-                <button class="knopf still" aria-label={`${p.name} zurückholen`} onClick={() => onArchiv(p, false)}>
-                  Zurückholen
-                </button>
-                {loeschen(p)}
+                <span class="n leise">{p.name}</span>
+                {mehr(p)}
               </li>
             ))}
           </ul>
@@ -285,7 +312,7 @@ export function ProduktionDialog({
 
   if (anlegen) {
     return (
-      <Dialog titel="Neue Produktion" zu="Abbrechen" schmal={!!produktion || !andere.length} onZu={produktion ? () => setNeu(false) : onZu}>
+      <Dialog titel="Neue Produktion" zu="Abbrechen" schmal onZu={produktion ? () => setNeu(false) : onZu}>
         <p class="leise">Eine Produktion ist ein eigener Satz aus Grafiken, Logos und Vorlagen für eine Veranstaltung. Drei Beispielvorlagen sind von Anfang an dabei.</p>
         <ProduktionFormular knopf="Anlegen" start={{ name: '', aufloesung: produktion?.aufloesung ?? STANDARD_AUFLOESUNG }} onFertig={onAnlegen} />
         {/* Ohne offene Produktion gibt es keine andere Stelle, an der sich eine vorhandene öffnen lässt. */}
@@ -336,25 +363,23 @@ export function ProduktionDialog({
               <button class="knopf" onClick={() => setAendert(true)}>
                 Name und Auflösung ändern
               </button>
-              {info?.ordnerOeffnen && amGrafikPc && (
-                <button class="knopf" onClick={onOrdner}>
-                  Ordner öffnen
+              <Mehr zu={produktion!.name}>
+                <a title="Zum Sichern oder für einen anderen PC. Dort über „Importieren“ einlesen." href={`/api/produktionen/${encodeURIComponent(produktion!.id)}/export`} download>
+                  Als ZIP sichern
+                </a>
+                {info?.ordnerOeffnen && amGrafikPc && <button onClick={onOrdner}>Ordner öffnen</button>}
+                <button title="Nach Änderungen an Dateien im Ordner der Produktion" onClick={onNeuEinlesen}>
+                  Vorlagen neu einlesen
                 </button>
-              )}
-              <a class="knopf" title="Zum Sichern oder für einen anderen PC. Dort über „Importieren“ einlesen." href={`/api/produktionen/${encodeURIComponent(produktion!.id)}/export`} download>
-                Als ZIP sichern
-              </a>
-              <button class="knopf" title="Nach Änderungen an Dateien im Ordner der Produktion" onClick={onNeuEinlesen}>
-                Vorlagen neu einlesen
-              </button>
-              <button class="knopf" aria-label={`${produktion!.name} archivieren`} disabled={aufSendung} onClick={() => onArchiv(produktion!, true)}>
-                Archivieren
-              </button>
-              <button class="knopf" aria-label={`${produktion!.name} löschen`} disabled={aufSendung} onClick={() => onLoeschen(produktion!)}>
-                Löschen
-              </button>
+                <button aria-label={`${produktion!.name} archivieren`} disabled={aufSendung} onClick={() => onArchiv(produktion!, true)}>
+                  Archivieren
+                </button>
+                <button aria-label={`${produktion!.name} löschen`} disabled={aufSendung} onClick={() => onLoeschen(produktion!)}>
+                  Löschen
+                </button>
+                {aufSendung && <p class="leise klein">Archivieren und Löschen gehen erst, wenn nichts mehr auf Sendung ist.</p>}
+              </Mehr>
             </div>
-            {aufSendung && <p class="leise klein">Solange etwas auf Sendung ist, lässt sich diese Produktion nicht archivieren oder löschen.</p>}
           </>
         )}
         <section>

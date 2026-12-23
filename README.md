@@ -71,9 +71,9 @@ Meldet das Tool Fehler oder Hinweise, kopiert „Für Claude kopieren“ sie so,
 
 **Video mit Transparenz:** WebM-Dateien (VP9 mit Alphakanal) ins Fenster ziehen, einzeln oder getrennt für Einblenden, Stehen und Ausblenden. Texte lassen sich darüberlegen und mit der Maus verschieben. Beim Importieren dafür „Grafik“ wählen. MP4 und MOV können nicht durchsichtig sein, sie werden immer eine MAZ.
 
-**Produktion sichern:** auf den Namen der Produktion klicken → **Als ZIP sichern**. Die Datei lässt sich auf einem anderen PC importieren.
+**Produktion sichern:** auf den Namen der Produktion klicken → **⋯ → Als ZIP sichern**. Die Datei lässt sich auf einem anderen PC importieren.
 
-**Produktion archivieren oder löschen:** auf den Namen der Produktion klicken. Dort stehen „Archivieren“ und „Löschen“ für die offene Produktion und in der Liste darunter für alle anderen.
+**Produktion archivieren oder löschen:** auf den Namen der Produktion klicken. „Archivieren“ und „Löschen“ stehen im Menü **⋯**, oben für die offene Produktion und in der Liste darunter für jede andere.
 - **Archivieren** räumt nur die Liste auf, auch in Companion. Die Dateien bleiben, wo sie sind. Unter **Archiv** holst du die Produktion mit einem Klick zurück.
 - **Löschen** legt den ganzen Ordner der Produktion in den Papierkorb des Grafik-PCs. Von dort lässt er sich wiederherstellen.
 - Ist von der offenen Produktion etwas auf Sendung, geht beides erst nach dem Ausblenden.
