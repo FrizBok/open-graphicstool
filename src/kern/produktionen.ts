@@ -24,18 +24,24 @@ const MAX_PRUEFGROESSE = 2 * 1024 * 1024;
 
 export const BILD_ENDUNGEN = /\.(png|jpe?g|gif|webp|svg|avif)$/i;
 
-/** Umbenennen mit etwas Geduld: Unter Windows geht es nicht, solange der Virenscanner oder ein anderes Programm die Datei festhält. */
-export async function verschiebe(von: string, nach: string): Promise<void> {
-  for (let versuch = 0; ; versuch++) {
+/**
+ * Umbenennen mit etwas Geduld: Unter Windows geht es nicht, solange der Virenscanner oder ein anderes Programm die Datei festhält.
+ * Ganze Ordner brauchen mehr Geduld (`ORDNER_GEDULD`), denn der Virenscanner geht frisch entpackte Dateien einzeln durch.
+ */
+export async function verschiebe(von: string, nach: string, geduld = 1000): Promise<void> {
+  for (const ende = Date.now() + geduld; ; ) {
     try {
       return await fs.rename(von, nach);
     } catch (e) {
       const code = (e as NodeJS.ErrnoException).code;
-      if (versuch >= 10 || (code !== 'EPERM' && code !== 'EACCES' && code !== 'EBUSY')) throw e;
+      if (Date.now() >= ende || (code !== 'EPERM' && code !== 'EACCES' && code !== 'EBUSY')) throw e;
       await new Promise((ok) => setTimeout(ok, 100));
     }
   }
 }
+
+/** Für `verschiebe()` mit einem ganzen Ordner, in Millisekunden. */
+export const ORDNER_GEDULD = 10_000;
 
 /** Schreibt eine Datei so, dass bei einem Absturz nie eine halbe Datei übrig bleibt. */
 export async function schreibeSicher(datei: string, inhalt: string): Promise<void> {

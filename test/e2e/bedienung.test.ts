@@ -224,6 +224,8 @@ test('Importieren: ZIP mit Rückfrage vor dem Ersetzen, Tabelle mit Spaltenzuord
     assert.equal((await stand()).produktion!.vorlagen.find((v) => v.id === 'bauchbinde')!.vorlage!.name, 'Bauchbinde');
     await dateien.setInputFiles(zip);
     await ui.getByRole('button', { name: 'Ersetzen' }).click();
+    // Unter Windows kann der Virenscanner den Ordner ein paar Sekunden festhalten.
+    assert.match((await ui.getByText(/ist importiert\.|„paket\.zip“: /).textContent({ timeout: 25_000 }))!, /^Die Vorlage „bauchbinde“ ist importiert\./);
     await bis(async () => (await stand()).produktion!.vorlagen.find((v) => v.id === 'bauchbinde')!.vorlage!.name === 'Bauchbinde neu');
 
     await dateien.setInputFiles({ name: 'referenten.csv', mimeType: 'text/csv', buffer: Buffer.from('Raum;Klinik;Name\n1;Musterstadt;Dr. Müller\n2;;Dr. Weiß\n') });
