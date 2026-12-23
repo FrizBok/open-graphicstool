@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "name": "Vortragstitel",
+  "beschreibung": "Ganzes Bild mit Titel und Person vor einem Vortrag.",
+  "ebene": 3,
+  "aufloesung": { "breite": 1920, "hoehe": 1080 },
+  "ausblendDauer": 800,
+  "felder": [
+    {"id": "kennzeile", "typ": "text", "label": "Zeile über dem Titel (leer = ohne)", "beispiel": "Vortrag"},
+    {"id": "titel", "typ": "mehrzeilig", "label": "Titel", "beispiel": "Neues aus der Forschung"},
+    {"id": "name", "typ": "text", "label": "Name", "beispiel": "Dr. Anna Beispiel"},
+    {"id": "funktion", "typ": "text", "label": "Funktion (leer = ohne)", "beispiel": "Klinikum Musterstadt"},
+    {"id": "foto", "typ": "bild", "label": "Foto rechts (leer = ohne)"},
+    {"id": "farbe", "typ": "farbe", "label": "Grundfarbe", "gruppe": "Gestaltung", "beispiel": "#0c0b0a"},
+    {"id": "akzent", "typ": "farbe", "label": "Akzentfarbe", "gruppe": "Gestaltung", "beispiel": "#2fd4ec"}
+  ]
+}

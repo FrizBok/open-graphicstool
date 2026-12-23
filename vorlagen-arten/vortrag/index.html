@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Vortragstitel</title>
+<link rel="stylesheet" href="schrift/schrift.css">
+<style>
+/*BASIS*/
+
+  .inhalt { position: absolute; left: 112px; right: 112px; top: 120px; bottom: 120px; display: flex; flex-direction: column; justify-content: space-between; }
+  .mit-foto .inhalt { right: 760px; }
+  #foto { position: absolute; right: 0; top: 0; bottom: 0; width: 640px; background-size: cover; background-position: center; }
+  #kennzeile { font-weight: 500; font-size: 32px; line-height: 1.3; color: var(--akzent); margin-bottom: 26px; }
+  #titel { font-weight: 700; line-height: 1.15; letter-spacing: -.035em; max-height: 560px; overflow: hidden; }
+  .wer { border-left: 8px solid var(--akzent); padding-left: 32px; }
+  #name { font-weight: 700; line-height: 1.2; letter-spacing: -.02em; }
+  #funktion { line-height: 1.3; color: #d6d1c8; margin-top: 6px; }
+</style>
+</head>
+<body>
+<div id="wurzel">
+  <div class="tafel"><div id="foto"></div></div>
+  <div class="inhalt">
+    <div>
+      <div class="teil kurz" id="kennzeile" style="--n: 2"></div>
+      <div class="teil" id="titel" style="--n: 3"></div>
+    </div>
+    <div class="wer teil" id="wer" style="--n: 5">
+      <div class="kurz" id="name"></div>
+      <div class="kurz" id="funktion"></div>
+    </div>
+  </div>
+</div>
+<script>
+//BASIS
+function zeichne() {
+  $('foto').style.backgroundImage = daten.foto ? 'url("' + String(daten.foto).replace(/"/g, '%22') + '")' : '';
+  wurzel.classList.toggle('mit-foto', !!daten.foto);
+  setze('kennzeile', daten.kennzeile);
+  setze('titel', daten.titel, 120, 52);
+  $('wer').classList.toggle('leer', !String(daten.name || '').trim() && !String(daten.funktion || '').trim());
+  setze('name', daten.name, 60, 44);
+  setze('funktion', daten.funktion, 36, 28);
+}
+</script>
+</body>
+</html>

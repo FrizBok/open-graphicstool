@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Spielstand mit Uhr</title>
+<link rel="stylesheet" href="schrift/schrift.css">
+<style>
+/*BASIS*/
+
+  .oben-links { position: absolute; left: 96px; top: 60px; }
+  .leiste { display: flex; align-items: stretch; height: 76px; width: max-content; border-radius: 14px; overflow: hidden; }
+  .leiste > div { display: flex; align-items: center; }
+  .zeit { padding: 0 24px; gap: 14px; border-right: 1px solid rgba(242, 239, 233, .16); }
+  #uhr { font-weight: 600; font-size: 40px; min-width: 122px; text-align: center; }
+  #abschnitt { font-size: 28px; color: #c9c4bb; white-space: nowrap; }
+  .streifen { flex: none; width: 12px; }
+  .team { padding: 0 24px; font-weight: 700; letter-spacing: -.01em; gap: 12px; }
+  .team .name { display: block; max-width: 360px; line-height: 1.3; }
+  .karten { display: flex; gap: 6px; }
+  .karten i { width: 18px; height: 28px; border-radius: 3px; background: #e5342b; }
+  .stand { padding: 0 26px; gap: 10px; background: var(--akzent); color: var(--auf-akzent); font-weight: 600; font-size: 44px; }
+  .stand span { display: inline-block; }
+  .dazu { display: flex; flex-wrap: wrap; max-width: 1728px; gap: 10px; margin-top: 10px; }
+  .dazu div { padding: 8px 18px; border-radius: 10px; font-weight: 600; font-size: 28px; line-height: 1.3; display: flex; }
+  .dazu span { max-width: 420px; }
+  .dazu b { font-family: 'JetBrains Mono', monospace; font-weight: 600; margin-left: 10px; color: var(--akzent); }
+</style>
+</head>
+<body>
+<div id="wurzel">
+  <div class="oben-links">
+    <div class="leiste flaeche teil oben">
+      <div class="zeit"><span class="mono" id="uhr"></span><span id="abschnitt"></span></div>
+      <div class="streifen" id="farbe1"></div>
+      <div class="team"><span class="name kurz" id="heim"></span><span class="karten" id="rot1"></span></div>
+      <div class="stand mono"><span id="heimPunkte"></span><span>:</span><span id="gastPunkte"></span></div>
+      <div class="team"><span class="karten" id="rot2"></span><span class="name kurz" id="gast"></span></div>
+      <div class="streifen" id="farbe2"></div>
+    </div>
+    <div class="dazu teil oben" id="dazu" style="--n: 1"></div>
+  </div>
+</div>
+<script>
+//BASIS
+/** Gespielte Sekunden in diesem Abschnitt. Ohne Nachspielzeit bleibt die Uhr am Ende stehen. */
+function gespielt(z) {
+  const s = Math.max(0, z.laeuft ? (Date.now() - z.start) / 1000 : z.stand);
+  return z.nachspielzeit ? s : Math.min(s, z.dauer);
+}
+const team = (i) => String((i ? daten.gast : daten.heim) || (i ? 'Rechts' : 'Links'));
+let dazuAlt = '';
+function zeichneUhr() {
+  const z = daten.zeit;
+  if (!z) return;
+  const s = gespielt(z);
+  setze('uhr', minuten(z.richtung === 'ab' ? Math.ceil(Math.max(0, z.dauer - s)) : Math.floor(z.vorher + Math.min(s, z.dauer))));
+  setze('abschnitt', z.abschnitt);
+  // Kleine Felder unter der Leiste: Nachspielzeit, Auszeit, Zeitstrafen, Teamfouls.
+  const dazu = [];
+  if (s > z.dauer) dazu.push(['Nachspielzeit' + (z.nachspiel ? ' +' + z.nachspiel : ''), minuten(Math.floor(s - z.dauer))]);
+  else if (z.nachspiel) dazu.push(['Nachspielzeit', '+' + z.nachspiel]);
+  const auszeit = z.auszeit ? Math.ceil((z.auszeit.ende - Date.now()) / 1000) : 0;
+  if (auszeit > 0) dazu.push(['Auszeit ' + team(z.auszeit.team), minuten(auszeit)]);
+  for (const x of z.strafen) {
+    const rest = Math.ceil(x.ende - z.vorher - Math.min(s, z.dauer));
+    if (rest > 0) dazu.push(['Strafe ' + team(x.team), minuten(rest)]);
+  }
+  if (daten.heimFouls !== undefined && (Number(daten.heimFouls) || Number(daten.gastFouls))) dazu.push(['Teamfouls', (daten.heimFouls || 0) + ' : ' + (daten.gastFouls || 0)]);
+  const neu = JSON.stringify(dazu);
+  if (neu === dazuAlt) return;
+  dazuAlt = neu;
+  $('dazu').textContent = '';
+  for (const [text, wert] of dazu) {
+    const feld = $('dazu').appendChild(document.createElement('div'));
+    feld.className = 'flaeche';
+    const wort = feld.appendChild(document.createElement('span'));
+    wort.className = 'kurz';
+    wort.textContent = text;
+    feld.appendChild(document.createElement('b')).textContent = wert;
+  }
+}
+setInterval(zeichneUhr, 100);
+function zeichne() {
+  setze('heim', daten.heim, 36, 28);
+  setze('gast', daten.gast, 36, 28);
+  setzeZahl('heimPunkte', daten.heimPunkte);
+  setzeZahl('gastPunkte', daten.gastPunkte);
+  for (const [i, seite] of [[1, 'heim'], [2, 'gast']]) {
+    $('farbe' + i).style.background = istFarbe(daten[seite + 'Farbe']) ? daten[seite + 'Farbe'] : 'transparent';
+    const rot = Math.max(0, Math.min(5, Number(daten[seite + 'Rot']) || 0));
+    $('rot' + i).innerHTML = '<i></i>'.repeat(rot);
+    $('rot' + i).classList.toggle('leer', !rot);
+  }
+  zeichneUhr();
+}
+</script>
+</body>
+</html>

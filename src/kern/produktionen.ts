@@ -314,8 +314,8 @@ export class Produktionen {
     return liste.sort((a, b) => a.pfad.localeCompare(b.pfad, 'de'));
   }
 
-  /** Legt eine neue Produktion an. Vorlagen aus `beispiele` werden hineinkopiert. */
-  async anlegen(name: string, aufloesung: Aufloesung, beispiele?: string): Promise<string> {
+  /** Legt eine neue Produktion an. `inhalt` ist ein Ordner mit Vorlagen oder füllt den Vorlagenordner selbst und liefert vorbereitete Grafiken. */
+  async anlegen(name: string, aufloesung: Aufloesung, inhalt?: string | ((vorlagenOrdner: string) => Promise<Eintrag[]>)): Promise<string> {
     const anzeigename = name.trim();
     if (!anzeigename) throw new EingabeFehler('Bitte einen Namen für die Produktion eingeben.');
     if (anzeigename.length > 100) throw new EingabeFehler('Der Name ist zu lang (höchstens 100 Zeichen).');
@@ -331,8 +331,17 @@ export class Produktionen {
     const ziel = path.join(this.ordner, id);
     await fs.mkdir(path.join(ziel, VORLAGEN_ORDNER), { recursive: true });
     await fs.mkdir(path.join(ziel, MEDIEN_ORDNER), { recursive: true });
-    if (beispiele && (await existiert(beispiele))) {
-      await kopiereOrdner(beispiele, path.join(ziel, VORLAGEN_ORDNER));
+    if (typeof inhalt === 'function') {
+      try {
+        const eintraege = await inhalt(path.join(ziel, VORLAGEN_ORDNER));
+        if (eintraege.length) await this.speichereAblauf(id, eintraege);
+      } catch (e) {
+        // Der Ordner ist gerade erst entstanden. Eine halbe Produktion soll nicht liegen bleiben.
+        await fs.rm(ziel, { recursive: true, force: true });
+        throw e;
+      }
+    } else if (inhalt && (await existiert(inhalt))) {
+      await kopiereOrdner(inhalt, path.join(ziel, VORLAGEN_ORDNER));
     }
     const datei: ProduktionDatei = { format: 1, name: anzeigename, aufloesung: a };
     await schreibeSicher(path.join(ziel, PRODUKTION_DATEI), JSON.stringify(datei, null, 2) + '\n');

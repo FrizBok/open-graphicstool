@@ -136,7 +136,7 @@ export function Live({ sicht, onSicht }: { sicht: Sicht; onSicht: (s: Sicht) => 
   const treffer = (sicht === 'ablauf' ? ablauf : produktion.eintraege).filter((e) => passtZurSuche(e, produktion, suche));
   const jederzeit = produktion.eintraege.filter((e) => !e.imAblauf);
   // Ein Spiel geht weiter, auch wenn der Spielstand gerade nicht zu sehen ist, zum Beispiel während einer anderen Grafik.
-  const spiele = produktion.eintraege.filter((e) => !laeuft(e.id) && e !== zuAendern && vorlageVon(produktion, e.vorlage)?.felder.some((f) => f.typ === 'spieluhr' || f.typ === 'darts'));
+  const spiele = produktion.eintraege.filter((e) => !laeuft(e.id) && e !== zuAendern && vorlageVon(produktion, e.vorlage)?.felder.some((f) => f.typ === 'spieluhr' || f.typ === 'darts' || f.dabeiNull));
   return (
     <main id="live">
       <section class="alle">
@@ -436,8 +436,10 @@ function ZahlKnoepfe({ feld, daten, ziel }: { feld: Feld; daten: Felddaten; ziel
   const wert = Number(daten[feld.id] ?? feld.beispiel);
   const zaehle = (plus: number) => void tu(() => senden('/api/zahl', { ...ziel, feld: feld.id, plus }));
   const schritt = feld.schritt ?? 1;
+  // Kurze Knöpfe wie „−1“ und „+1“ passen zu zweit nebeneinander: links das eine Team, rechts das andere.
+  const kurz = `${feld.knoepfe!.minus}${feld.knoepfe!.plus}`.length <= 6;
   return (
-    <div class="schnell zahl">
+    <div class={`schnell zahl ${kurz ? 'halb' : ''}`}>
       <small>{feld.label.replace(/\s*\(.*\)$/, '')}</small>
       <div>
         <button class="knopf" disabled={feld.min !== undefined && wert <= feld.min} onClick={() => zaehle(-schritt)}>

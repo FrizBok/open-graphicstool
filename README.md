@@ -29,6 +29,8 @@ Das Programm sucht beim Start und alle sechs Stunden bei GitHub nach einer neuen
 
 Beim ersten Start legt das Programm den Ordner **Dokumente/Offline-Grafiktool/Produktionen** an und darin eine **Beispiel-Produktion** mit drei Vorlagen: Bauchbinde, Vollbild mit Titel und Spielstand.
 
+Eine neue Produktion legst du unter **Produktion und Ausgabe** an. Dabei wählst du, was es für eine Veranstaltung ist, und die passenden Grafiken sind gleich vorbereitet: Gespräch, Firmen-Event und Kongress, Konzert und Show, Sport (Fußball, Handball, Basketball, Eishockey, Volleyball, Darts), E-Sport oder leer. Alles lässt sich danach ändern, löschen und ergänzen, auch die Spielzeit.
+
 Das Programmfenster ist die Bedienoberfläche mit zwei Bereichen, oben in der Mitte umschaltbar.
 
 **Vorbereiten**
@@ -36,6 +38,7 @@ Das Programmfenster ist die Bedienoberfläche mit zwei Bereichen, oben in der Mi
 - „Im Ablauf verwenden“ (unter „Weitere Einstellungen“) legt fest, ob die Grafik zum Ablauf gehört oder jederzeit bereitsteht, zum Beispiel Sponsoren oder Spielstand.
 - **Logos:** Listen wie Sponsoren. Hochladen, sortieren, ein- und ausschalten. Änderungen gelten sofort in allen Grafiken, die die Liste zeigen, auch auf Sendung.
 - **Vorlagen:** alle Vorlagen der Produktion ansehen, mit eigenen Texten ausprobieren, neue holen. Mehr dazu unter „Neue Vorlagen holen“.
+- **Rückgängig:** Strg + Z oder der Pfeil unten links nimmt die letzte Änderung zurück, auch gelöschte Grafiken und Vorlagen. Strg + Y holt sie wieder. Der Verlauf gilt, bis du das Programm beendest.
 - **Importieren:** Grafikpakete und gesicherte Produktionen als ZIP, eigene HTML-Seiten, Videos, Logos und Bilder, Tabellen aus Excel (`.xlsx`) oder CSV. Dateien lassen sich auch einfach ins Fenster ziehen.
 
 **Live**
@@ -43,6 +46,7 @@ Das Programmfenster ist die Bedienoberfläche mit zwei Bereichen, oben in der Mi
 - **Ablauf:** „Weiter“ (oder die Leertaste) blendet die letzte Grafik aus und die nächste ein. Grafiken außerhalb des Ablaufs bleiben stehen.
 - **Rechts:** das Sendebild und alles, was läuft, mit Knöpfen für Countdown und Punkte. „Ändern“ öffnet den Inhalt, wirksam wird er erst mit „Übernehmen“.
 - **Stift** neben jeder Grafik: ändert sie, ohne sie einzublenden, zum Beispiel die Zeit im Start- oder Pausenbild. Die Änderung ist sofort gespeichert, auf Sendung geht sie erst mit „Einblenden“ oder einem Klick auf die Grafik.
+- **Sport:** Uhr, Tore, Zeitstrafen und beim Darts die geworfenen Punkte bedienst du rechts, auch während der Spielstand gerade nicht zu sehen ist.
 - Kommt der Ton einer MAZ nirgends an, etwa weil OBS noch zu ist, steht das bei der laufenden MAZ.
 
 **Tasten im Bereich „Live“**
@@ -68,6 +72,8 @@ Schließt du das Programm, während Grafiken auf Sendung sind, fragt es nach.
 3. Die ganze Antwort kopieren, im Grafiktool einfügen, **Vorlage übernehmen**.
 
 Meldet das Tool Fehler oder Hinweise, kopiert „Für Claude kopieren“ sie so, dass du sie im selben Chat einfügen kannst. „Mit Claude ändern“ nimmt eine vorhandene Vorlage mit. Mit Claude Code geht es direkter: im Ordner „Produktionen“ öffnen, dort liegt eine `CLAUDE.md` mit allen Regeln, und neue oder geänderte Vorlagen erscheinen von selbst im Programm.
+
+**Aus einer anderen Produktion:** **Vorbereiten → Vorlagen → Aus anderer Produktion**, dort die gewünschten Vorlagen anklicken.
 
 **Eigene HTML-Seite:** ins Fenster ziehen und ankreuzen, welche Texte und Bilder sich ändern lassen. Gehören Bilder oder Schriften dazu, alles zusammen als ZIP.
 

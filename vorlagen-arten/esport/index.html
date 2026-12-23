@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>E-Sport Spielstand</title>
+<link rel="stylesheet" href="schrift/schrift.css">
+<style>
+/*BASIS*/
+
+  .mitte { position: absolute; left: 0; right: 0; top: 60px; display: flex; flex-direction: column; align-items: center; }
+  .leiste { display: flex; align-items: stretch; height: 84px; border-radius: 14px; overflow: hidden; }
+  .leiste > div { display: flex; align-items: center; }
+  .team { width: 440px; box-sizing: border-box; padding: 0 28px; gap: 16px; font-weight: 700; }
+  .team .name { display: block; min-width: 0; flex: 1; line-height: 1.3; }
+  .team.links .name { text-align: right; }
+  .logo { flex: none; width: 60px; height: 60px; object-fit: contain; }
+  .streifen { flex: none; width: 12px; }
+  .stand { padding: 0 30px; gap: 14px; background: var(--akzent); color: var(--auf-akzent); font-weight: 600; font-size: 50px; }
+  .stand span { display: inline-block; }
+  .unten { display: flex; align-items: center; gap: 22px; margin-top: 10px; padding: 8px 24px; border-radius: 10px; font-size: 28px; line-height: 1.3; }
+  .siege { display: flex; gap: 8px; }
+  .siege i { width: 30px; height: 10px; border-radius: 5px; background: rgba(242, 239, 233, .25); }
+  .siege i.da { background: var(--akzent); }
+  #map { max-width: 560px; font-weight: 600; }
+</style>
+</head>
+<body>
+<div id="wurzel">
+  <div class="mitte">
+    <div class="leiste flaeche teil oben">
+      <div class="streifen" id="farbe1"></div>
+      <div class="team links"><img class="logo" id="logo1" alt=""><span class="name kurz" id="heim"></span></div>
+      <div class="stand mono"><span id="heimPunkte"></span><span>:</span><span id="gastPunkte"></span></div>
+      <div class="team"><span class="name kurz" id="gast"></span><img class="logo" id="logo2" alt=""></div>
+      <div class="streifen" id="farbe2"></div>
+    </div>
+    <div class="unten flaeche teil oben" style="--n: 1">
+      <div class="siege" id="siege1"></div>
+      <span class="kurz" id="map"></span>
+      <span id="modus"></span>
+      <div class="siege" id="siege2"></div>
+    </div>
+  </div>
+</div>
+<script>
+//BASIS
+function zeichne() {
+  const noetig = Math.ceil((Number(daten.bestof) || 3) / 2);
+  for (const [i, seite] of [[1, 'heim'], [2, 'gast']]) {
+    setze(seite, daten[seite], 40, 28);
+    setzeZahl(seite + 'Punkte', daten[seite + 'Punkte']);
+    $('farbe' + i).style.background = istFarbe(daten[seite + 'Farbe']) ? daten[seite + 'Farbe'] : 'transparent';
+    const logo = daten[seite + 'Logo'] || '';
+    if (logo) $('logo' + i).src = logo;
+    $('logo' + i).classList.toggle('leer', !logo);
+    // Gewonnene Maps als Striche, so viele, wie zum Sieg nötig sind.
+    const siege = $('siege' + i);
+    siege.textContent = '';
+    for (let n = 0; n < noetig; n++) siege.appendChild(document.createElement('i')).className = (i === 1 ? noetig - 1 - n : n) < Number(daten[seite + 'Maps'] || 0) ? 'da' : '';
+  }
+  setze('map', daten.map);
+  setze('modus', 'Best of ' + (daten.bestof || 3));
+}
+</script>
+</body>
+</html>

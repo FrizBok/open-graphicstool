@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Thema</title>
+<link rel="stylesheet" href="schrift/schrift.css">
+<style>
+/*BASIS*/
+
+  .thema { position: absolute; left: 96px; top: 60px; max-width: 1300px; display: flex; align-items: stretch; border-radius: 12px; overflow: hidden; }
+  #oben { flex: none; display: flex; align-items: center; padding: 0 24px; background: var(--akzent); color: var(--auf-akzent); font-weight: 700; font-size: 30px; }
+  #oben span { max-width: 380px; }
+  #text { padding: 14px 28px; font-weight: 600; line-height: 1.25; letter-spacing: -.015em; }
+</style>
+</head>
+<body>
+<div id="wurzel">
+  <div class="thema flaeche teil oben" id="thema">
+    <div id="oben"><span class="kurz" id="wort"></span></div>
+    <div class="kurz" id="text"></div>
+  </div>
+</div>
+<script>
+//BASIS
+function zeichne() {
+  setze('wort', daten.oben);
+  $('oben').classList.toggle('leer', !String(daten.oben || '').trim());
+  setze('text', daten.text, 38, 30);
+  $('thema').classList.toggle('leer', !String(daten.text || '').trim() && !String(daten.oben || '').trim());
+}
+</script>
+</body>
+</html>

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { datenFuerVorlage } from '../../src/ausgabe/daten.ts';
 import { anzeige, normalisiereSpieluhr, schalteSpieluhr, spieluhrLaeuft, strafRest } from '../../src/kern/spieluhr.ts';
+import { pruefeAblauf } from '../../src/kern/ablauf.ts';
 import type { Produktion, Spieluhr, Spielwert } from '../../src/kern/typen.ts';
 import { berechneWerte, fuehreAus, tickt, type SteuerDienste, type SteuerQuelle } from '../../src/kern/steuerung.ts';
 import { verschiebeUhren } from '../../src/kern/zeitversatz.ts';
@@ -107,4 +108,13 @@ test('Companion: Spieluhr starten, Spielzeit als Variable, und beim Wechsel auf 
   await fuehreAus({ quelle: () => q, uhr: async (b: unknown) => befehle.push(b) } as unknown as SteuerDienste, 'spieluhr', { spieluhr: 'e/zeit', aktion: 'umschalten' });
   assert.deepEqual(befehle, [{ eintrag: 'e', feld: 'zeit', aktion: 'umschalten' }]);
   assert.equal((verschiebeUhren({ zeit: w }, 500).zeit as Spielwert).start, T + 500);
+});
+
+test('der Stand übersteht das Speichern und Einlesen', () => {
+  const zeit = { abschnitt: 1, dauer: 1800, start: 123456, stand: 0, nachspiel: 2, strafen: [{ id: 'x', team: 1, ende: 90000 }], auszeit: { team: 0, ende: 5000 } };
+  const darts = { punkte: 501, legsProSatz: 3, spieler: [{ rest: 361, legs: 1, saetze: 0 }, { rest: 441, legs: 0, saetze: 1 }], dran: 1, anwurf: 0, letzter: 60, vorher: [] };
+  const roh = JSON.parse(JSON.stringify({ format: 1, eintraege: [{ id: 'a', vorlage: 'spielstand', daten: { zeit, darts, unsinn: { a: 1 } } }] }));
+  const { eintraege, fehler } = pruefeAblauf(roh);
+  assert.deepEqual(fehler, []);
+  assert.deepEqual(eintraege[0]!.daten, { zeit, darts });
 });

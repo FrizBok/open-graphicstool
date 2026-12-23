@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "name": "Start und Pause",
+  "beschreibung": "Ganzes Bild mit Countdown, vor dem Beginn und in der Pause.",
+  "ebene": 3,
+  "aufloesung": { "breite": 1920, "hoehe": 1080 },
+  "ausblendDauer": 800,
+  "felder": [
+    {"id": "unterzeile", "typ": "text", "label": "Zeile über dem Titel (leer = ohne)", "beispiel": ""},
+    {"id": "titel", "typ": "text", "label": "Titel", "beispiel": "Gleich geht es los"},
+    {"id": "zeit", "typ": "uhr", "label": "Countdown", "beispiel": 600},
+    {"id": "nachher", "typ": "text", "label": "Text, wenn die Zeit um ist", "beispiel": "Jetzt geht es los"},
+    {"id": "zusatz", "typ": "text", "label": "Zeile unten (leer = ohne)", "beispiel": "Schön, dass Sie dabei sind."},
+    {"id": "hintergrund", "typ": "bild", "label": "Hintergrundbild (leer = nur Farbe)", "gruppe": "Gestaltung"},
+    {"id": "farbe", "typ": "farbe", "label": "Grundfarbe", "gruppe": "Gestaltung", "beispiel": "#0c0b0a"},
+    {"id": "akzent", "typ": "farbe", "label": "Akzentfarbe", "gruppe": "Gestaltung", "beispiel": "#2fd4ec"}
+  ]
+}

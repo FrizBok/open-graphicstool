@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Titel und Interpret</title>
+<link rel="stylesheet" href="schrift/schrift.css">
+<style>
+/*BASIS*/
+
+  .stueck { position: absolute; left: 96px; bottom: 110px; max-width: 1300px; display: flex; border-radius: 14px; overflow: hidden; }
+  .balken { flex: none; width: 14px; background: var(--akzent); }
+  .texte { min-width: 0; padding: 24px 40px 26px 32px; }
+  #kennzeile { font-weight: 500; font-size: 28px; line-height: 1.3; color: var(--akzent); }
+  #titel { font-weight: 700; line-height: 1.2; letter-spacing: -.03em; }
+  #interpret { line-height: 1.3; color: #d6d1c8; }
+</style>
+</head>
+<body>
+<div id="wurzel">
+  <div class="stueck flaeche teil" id="stueck">
+    <div class="balken"></div>
+    <div class="texte">
+      <div class="kurz" id="kennzeile"></div>
+      <div class="kurz" id="titel"></div>
+      <div class="kurz" id="interpret"></div>
+    </div>
+  </div>
+</div>
+<script>
+//BASIS
+function zeichne() {
+  setze('kennzeile', daten.kennzeile);
+  setze('titel', daten.titel, 58, 44);
+  setze('interpret', daten.interpret, 34, 28);
+  $('stueck').classList.toggle('leer', !['kennzeile', 'titel', 'interpret'].some((f) => String(daten[f] || '').trim()));
+}
+</script>
+</body>
+</html>

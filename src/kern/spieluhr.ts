@@ -16,10 +16,16 @@ export const istSpielwert = (w: Feldwert | undefined): w is Spielwert => typeof 
 /** Zahl = Länge eines Abschnitts in Sekunden, Objekt = gespeicherter Stand. null = passt nicht. */
 export function normalisiereSpieluhr(d: Spieluhr, wert: unknown): Spielwert | null {
   if (zahl(wert)) return wert > 0 && wert <= MAX_ABSCHNITT ? { abschnitt: 0, dauer: wert, start: null, stand: 0, nachspiel: 0, strafen: [], auszeit: null } : null;
+  const w = liesSpielwert(wert);
+  return w && { ...w, abschnitt: Math.min(d.abschnitte.length - 1, w.abschnitt) };
+}
+
+/** Gespeicherter Stand, geprüft ohne die Vorlage zu kennen. null = keiner. */
+export function liesSpielwert(wert: unknown): Spielwert | null {
   if (!istObjekt(wert) || !Number.isInteger(wert.abschnitt) || !zahl(wert.dauer) || wert.dauer <= 0 || wert.dauer > MAX_ABSCHNITT) return null;
   const a = wert.auszeit;
   return {
-    abschnitt: Math.min(d.abschnitte.length - 1, Math.max(0, wert.abschnitt as number)),
+    abschnitt: Math.max(0, wert.abschnitt as number),
     dauer: wert.dauer,
     start: zahl(wert.start) ? wert.start : null,
     stand: zahl(wert.stand) ? Math.max(0, wert.stand) : 0,

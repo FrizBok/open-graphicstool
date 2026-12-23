@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "name": "Spielstand Volleyball",
+  "beschreibung": "Punkte und Sätze oben links. Ein gewonnener Satz stellt die Punkte auf 0.",
+  "ebene": 1,
+  "aufloesung": { "breite": 1920, "hoehe": 1080 },
+  "ausblendDauer": 600,
+  "felder": [
+    {"id": "heim", "typ": "text", "label": "Team links", "beispiel": "HEIM", "gemeinsam": "heim"},
+    {"id": "gast", "typ": "text", "label": "Team rechts", "beispiel": "GAST", "gemeinsam": "gast"},
+    {"id": "heimPunkte", "typ": "zahl", "label": "Punkte links", "min": 0, "schritt": 1, "beispiel": 0, "knoepfe": {"minus": "−1", "plus": "+1"}, "gemeinsam": "heimpunkte"},
+    {"id": "gastPunkte", "typ": "zahl", "label": "Punkte rechts", "min": 0, "schritt": 1, "beispiel": 0, "knoepfe": {"minus": "−1", "plus": "+1"}, "gemeinsam": "gastpunkte"},
+    {"id": "heimSaetze", "typ": "zahl", "label": "Sätze links", "min": 0, "schritt": 1, "beispiel": 0, "knoepfe": {"minus": "−1", "plus": "Satz gewonnen"}, "dabeiNull": ["heimPunkte", "gastPunkte"], "gemeinsam": "heimsaetze"},
+    {"id": "gastSaetze", "typ": "zahl", "label": "Sätze rechts", "min": 0, "schritt": 1, "beispiel": 0, "knoepfe": {"minus": "−1", "plus": "Satz gewonnen"}, "dabeiNull": ["heimPunkte", "gastPunkte"], "gemeinsam": "gastsaetze"},
+    {"id": "aufschlag", "typ": "auswahl", "label": "Aufschlag", "optionen": [{"wert": "keiner", "label": "Nicht zeigen"}, {"wert": "heim", "label": "Links"}, {"wert": "gast", "label": "Rechts"}], "beispiel": "keiner"},
+    {"id": "ergebnisse", "typ": "text", "label": "Sätze bisher (leer = ohne)", "beispiel": ""},
+    {"id": "heimFarbe", "typ": "farbe", "label": "Farbe links", "gruppe": "Gestaltung", "beispiel": "#e5342b", "gemeinsam": "heimfarbe"},
+    {"id": "gastFarbe", "typ": "farbe", "label": "Farbe rechts", "gruppe": "Gestaltung", "beispiel": "#2f7de0", "gemeinsam": "gastfarbe"},
+    {"id": "akzent", "typ": "farbe", "label": "Akzentfarbe", "gruppe": "Gestaltung", "beispiel": "#2fd4ec"}
+  ]
+}

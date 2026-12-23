@@ -12,6 +12,7 @@ import { pipeline } from 'node:stream/promises';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { gueltigeKennung, ordnerName } from './namen.ts';
 import { aendere, dupliziere, finde, lege, loesche, mitGemeinsamen, naechster, positionOhne, sortiere, teileGemeinsame, uebernehmeTabelle } from './ablauf.ts';
+import { ARTEN, findeArt, richteArtEin } from './arten.ts';
 import { bauanleitung, schreibeClaudeMd } from './bauanleitung.ts';
 import { beobachteOrdner, fingerabdruck } from './beobachter.ts';
 import type { AusgabeDienst } from './ausgaben.ts';
@@ -54,6 +55,8 @@ export interface KernOptionen {
     schrift: string;
     /** Ordner mit der index.html für Video-Vorlagen. */
     video: string;
+    /** Ordner vorlagen-arten, für Produktionen nach Art. */
+    arten: string;
   };
   /** Datei, in der sich das Programm die zuletzt benutzte Produktion merkt. */
   einstellungenDatei?: string;
@@ -910,6 +913,7 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
     return { eintrag: e.id, ...gezeigt };
   }
 
+  const artQuellen = opt.beigaben && opt.beispielOrdner ? { arten: opt.beigaben.arten, beispiele: opt.beispielOrdner, schrift: opt.beigaben.schrift } : null;
   const formatText = opt.beigaben ? await fs.readFile(opt.beigaben.format, 'utf8') : '';
   if (formatText) await schreibeClaudeMd(produktionen.ordner, formatText).catch((e: unknown) => console.warn('CLAUDE.md konnte nicht geschrieben werden:', e));
 
@@ -1136,11 +1140,17 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
       }
     }
 
+    if (bereich === 'arten' && methode === 'GET' && !a) {
+      return sendeJson(res, 200, ARTEN.filter((x) => artQuellen || !x.teile.length).map(({ id, name, text, gruppe }) => ({ id, name, text, gruppe: gruppe ?? '' })));
+    }
+
     if (bereich === 'produktionen') {
       if (methode === 'GET' && !a) return sendeJson(res, 200, await produktionen.liste());
       if (methode === 'POST' && !a) {
         const k = await leseKoerper(req);
-        const id = await produktionen.anlegen(String(k.name ?? ''), k.aufloesung as never, opt.beispielOrdner);
+        const art = k.art === undefined ? null : findeArt(k.art);
+        if (art?.teile.length && !artQuellen) throw new HttpFehler(404, 'Fertige Grafiken gibt es in dieser Installation nicht.');
+        const id = await produktionen.anlegen(String(k.name ?? ''), k.aufloesung as never, art ? (ziel) => richteArtEin(art, artQuellen!, ziel) : opt.beispielOrdner);
         produktionenGeaendert();
         if (k.auswaehlen !== false) await nacheinander(() => waehleProduktion(id));
         return sendeJson(res, 201, { id });

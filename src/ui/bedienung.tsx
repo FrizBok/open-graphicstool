@@ -640,9 +640,9 @@ function App({ pruefeZugang }: { pruefeZugang: () => Promise<void> }) {
           onWahl={async (id) => {
             if (d ? await d.waehleProduktion(id) : await tu(() => senden('/api/sendung/produktion', { id }))) setDialog(null);
           }}
-          onAnlegen={async (name, aufloesung) => {
+          onAnlegen={async (name, aufloesung, art) => {
             if (anzahl > 0 && !(await fragen({ titel: 'Jetzt anlegen?', text: 'Die neue Produktion wird sofort geöffnet. Dabei verschwinden alle Grafiken von der Sendung.', ja: 'Anlegen, alles ausblenden' }))) return;
-            await senden('/api/produktionen', { name, aufloesung });
+            await senden('/api/produktionen', { name, aufloesung, art });
             setDialog(null);
             setOrt(VORBEREITEN);
           }}

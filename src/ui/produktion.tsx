@@ -3,7 +3,7 @@
 
 import type { ComponentChildren } from 'preact';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { AUFLOESUNGEN, MAX_SEITE, MIN_SEITE, STANDARD_AUFLOESUNG, type Adresse, type Aufloesung, type AusgabenStand, type Info, type NotfallStand, type Produktion, type ProduktionKurz, type TonStand, type UpdateStand, type ZugriffEinstellung } from '../kern/typen.ts';
+import { AUFLOESUNGEN, MAX_SEITE, MIN_SEITE, STANDARD_AUFLOESUNG, type Adresse, type ArtInfo, type Aufloesung, type AusgabenStand, type Info, type NotfallStand, type Produktion, type ProduktionKurz, type TonStand, type UpdateStand, type ZugriffEinstellung } from '../kern/typen.ts';
 import { Bildschirme, Ndi, Sdi } from './ausgabewege.tsx';
 import { Dialog } from './dialoge.tsx';
 import type { Frage } from './dienste.ts';
@@ -29,7 +29,45 @@ const SEITEN = {
 export type Seite = keyof typeof SEITEN;
 const GRUPPEN: { titel?: string; seiten: Seite[] }[] = [{ seiten: ['produktion'] }, { titel: 'Ausgabe', seiten: ['obs', 'bildschirme', 'sdi', 'ndi', 'ton'] }, { titel: 'Bedienung', seiten: ['geraete', 'companion'] }, { titel: 'Programm', seiten: ['notfall', 'updates'] }];
 
-function ProduktionFormular({ start, knopf, onFertig, onAbbruch }: { start: { name: string; aufloesung: Aufloesung }; knopf: string; onFertig: (name: string, aufloesung: Aufloesung) => Promise<unknown>; onAbbruch?: () => void }) {
+/** Womit eine neue Produktion anfängt. Sportarten stehen hinter einer gemeinsamen Zeile „Sport“. */
+function ArtWahl({ arten, art, onArt }: { arten: ArtInfo[]; art: string; onArt: (id: string) => void }) {
+  const zeilen = arten.filter((a, i) => !a.gruppe || arten.findIndex((b) => b.gruppe === a.gruppe) === i);
+  const gewaehlt = arten.find((a) => a.id === art);
+  return (
+    <fieldset class="arten">
+      <legend>Was für eine Veranstaltung?</legend>
+      {zeilen.map((z) => {
+        const an = z.gruppe ? gewaehlt?.gruppe === z.gruppe : z.id === art;
+        const auswahl = z.gruppe ? arten.filter((a) => a.gruppe === z.gruppe) : [];
+        const [titel, text] = z.gruppe ? [z.gruppe, gewaehlt?.text] : [z.name, z.text];
+        return (
+          <div key={z.id} class={an ? 'an' : ''}>
+            <label>
+              <input type="radio" name="art" checked={an} onChange={() => onArt(z.id)} />
+              <span>
+                <b>{titel}</b>
+                {an && <small>{text}</small>}
+              </span>
+            </label>
+            {an && z.gruppe && (
+              <select aria-label="Sportart" value={art} onChange={(e) => onArt(e.currentTarget.value)}>
+                {auswahl.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        );
+      })}
+    </fieldset>
+  );
+}
+
+function ProduktionFormular({ start, knopf, arten = [], onFertig, onAbbruch }: { start: { name: string; aufloesung: Aufloesung }; knopf: string; arten?: ArtInfo[]; onFertig: (name: string, aufloesung: Aufloesung, art?: string) => Promise<unknown>; onAbbruch?: () => void }) {
+  const [gewaehlteArt, setArt] = useState('');
+  const art = gewaehlteArt || arten[0]?.id;
   const [name, setName] = useState(start.name);
   const vorgabe = AUFLOESUNGEN.findIndex((x) => x.aufloesung.breite === start.aufloesung.breite && x.aufloesung.hoehe === start.aufloesung.hoehe);
   const [wahl, setWahl] = useState(vorgabe >= 0 ? String(vorgabe) : 'eigen');
@@ -50,7 +88,7 @@ function ProduktionFormular({ start, knopf, onFertig, onAbbruch }: { start: { na
     setFehler('');
     setLaeuft(true);
     try {
-      await onFertig(name.trim(), aufloesung);
+      await onFertig(name.trim(), aufloesung, art);
     } catch (err) {
       setFehler(err instanceof Error ? err.message : String(err));
     } finally {
@@ -63,6 +101,7 @@ function ProduktionFormular({ start, knopf, onFertig, onAbbruch }: { start: { na
         <label for="prod-name">Name der Produktion</label>
         <input ref={feld} autoFocus id="prod-name" type="text" value={name} maxLength={100} onInput={(e) => setName(e.currentTarget.value)} />
       </div>
+      {art && <ArtWahl arten={arten} art={art} onArt={setArt} />}
       <div class="feld">
         <label for="prod-aufl">Auflösung</label>
         <select id="prod-aufl" value={wahl} onChange={(e) => setWahl(e.currentTarget.value)}>
@@ -112,15 +151,17 @@ function Mehr({ zu, children }: { zu: string; children: ComponentChildren }) {
   const id = useId();
   const knopf = useRef<HTMLButtonElement>(null);
   const menue = useRef<HTMLDivElement>(null);
+  const stelle = useRef(0);
   // Das Menü liegt über allem und wird deshalb am Fenster ausgerichtet: unter dem Knopf, bei wenig Platz darüber.
   const richteAus = () => {
     const k = knopf.current!.getBoundingClientRect();
+    stelle.current = k.top;
     const oben = k.bottom + 200 > innerHeight;
     Object.assign(menue.current!.style, { right: `${document.documentElement.clientWidth - k.right}px`, top: oben ? 'auto' : `${k.bottom + 4}px`, bottom: oben ? `${innerHeight - k.top + 4}px` : 'auto' });
   };
   useEffect(() => {
-    // Beim Scrollen bliebe es sonst stehen.
-    const zuklappen = () => menue.current?.matches(':popover-open') && menue.current.hidePopover();
+    // Beim Scrollen bliebe es sonst stehen. Die Meldung vom Scrollen kurz vor dem Klick kommt manchmal erst danach an, dann sitzt es schon richtig.
+    const zuklappen = (e: Event) => menue.current?.matches(':popover-open') && (e.type === 'resize' || Math.abs(knopf.current!.getBoundingClientRect().top - stelle.current) > 1) && menue.current.hidePopover();
     addEventListener('scroll', zuklappen, true);
     addEventListener('resize', zuklappen);
     return () => {
@@ -283,7 +324,7 @@ export function ProduktionDialog({
   aufSendung: boolean;
   fragen: (f: Frage) => Promise<boolean>;
   onWahl: (id: string) => Promise<void>;
-  onAnlegen: (name: string, aufloesung: Aufloesung) => Promise<unknown>;
+  onAnlegen: (name: string, aufloesung: Aufloesung, art?: string) => Promise<unknown>;
   onAendern: (name: string, aufloesung: Aufloesung) => Promise<unknown>;
   onNeuEinlesen: () => void;
   onOrdner: () => void;
@@ -307,14 +348,20 @@ export function ProduktionDialog({
     if (amGrafikPc) void tu(async () => setZugriff(await holen<ZugriffEinstellung>('/api/zugriff')));
   }, [amGrafikPc]);
 
+  const [arten, setArten] = useState<ArtInfo[]>();
+  useEffect(() => {
+    // Ohne Auswahl entsteht die Produktion mit den Beispielvorlagen.
+    if (anlegen && !arten) void holen<ArtInfo[]>('/api/arten').then(setArten, () => setArten([]));
+  }, [anlegen, arten]);
+
   const andere = produktionen.filter((p) => p.id !== produktion?.id);
   const liste = <Produktionsliste produktionen={andere} onWahl={(id) => void onWahl(id)} onArchiv={onArchiv} onLoeschen={onLoeschen} />;
 
   if (anlegen) {
     return (
       <Dialog titel="Neue Produktion" zu="Abbrechen" schmal onZu={produktion ? () => setNeu(false) : onZu}>
-        <p class="leise">Eine Produktion ist ein eigener Satz aus Grafiken, Logos und Vorlagen für eine Veranstaltung. Drei Beispielvorlagen sind von Anfang an dabei.</p>
-        <ProduktionFormular knopf="Anlegen" start={{ name: '', aufloesung: produktion?.aufloesung ?? STANDARD_AUFLOESUNG }} onFertig={onAnlegen} />
+        <p class="leise">Eine Produktion ist ein eigener Satz aus Grafiken, Logos und Vorlagen für eine Veranstaltung. Du kannst später alles ändern, löschen und ergänzen.</p>
+        <ProduktionFormular knopf="Anlegen" arten={arten} start={{ name: '', aufloesung: produktion?.aufloesung ?? STANDARD_AUFLOESUNG }} onFertig={onAnlegen} />
         {/* Ohne offene Produktion gibt es keine andere Stelle, an der sich eine vorhandene öffnen lässt. */}
         {!produktion && andere.length > 0 && (
           <section class="vorhanden">

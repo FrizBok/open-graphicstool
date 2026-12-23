@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "name": "Sponsoren",
+  "beschreibung": "Ganzes Bild mit den Logos aus dem Bereich „Logos“, höchstens sechs auf einmal.",
+  "ebene": 3,
+  "aufloesung": { "breite": 1920, "hoehe": 1080 },
+  "ausblendDauer": 800,
+  "felder": [
+    {"id": "titel", "typ": "text", "label": "Überschrift (leer = ohne)", "beispiel": "Mit freundlicher Unterstützung von"},
+    {"id": "sponsoren", "typ": "liste", "label": "Logos", "beispiel": "sponsoren"},
+    {"id": "sekunden", "typ": "zahl", "label": "Sekunden bis zu den nächsten Logos", "min": 3, "max": 60, "beispiel": 8},
+    {"id": "farbe", "typ": "farbe", "label": "Grundfarbe", "gruppe": "Gestaltung", "beispiel": "#0c0b0a"}
+  ]
+}

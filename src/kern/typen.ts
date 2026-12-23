@@ -111,6 +111,14 @@ export interface Dartswert extends Dartsstand {
 
 /** Bei "liste" ist der Wert die Kennung der Liste. */
 export type Feldwert = string | number | Uhrwert | Spielwert | Dartswert;
+/** Art einer Produktion für die Auswahl beim Anlegen, aus GET /api/arten. */
+export interface ArtInfo {
+  id: string;
+  name: string;
+  text: string;
+  gruppe: string;
+}
+
 export type Felddaten = Record<string, Feldwert>;
 
 /** Inhalt von vorlage.json nach der Prüfung, mit allen Standardwerten. */

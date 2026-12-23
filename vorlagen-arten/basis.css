@@ -1,0 +1,17 @@
+  /* Gestaltet für 1920 × 1080. Bewegung nur mit transform und opacity. */
+  html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: transparent; }
+  body { font-family: Archivo, sans-serif; color: #f2efe9; --farbe: #0c0b0a; --akzent: #2fd4ec; --auf-akzent: #14110c; font-variant-numeric: tabular-nums; }
+  .leer { display: none !important; }
+  .flaeche { background: rgba(20, 18, 16, .92); border: 1px solid rgba(242, 239, 233, .16); box-sizing: border-box; }
+  .mono { font-family: 'JetBrains Mono', monospace; }
+  .kurz { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* Einblenden mit Schwung, Ausblenden als dieselbe Bewegung zurück. --n staffelt die Teile. */
+  .teil { opacity: 0; transform: translateY(28px); transition: opacity .35s cubic-bezier(.4, 0, .6, 1), transform .5s cubic-bezier(.5, 0, .6, 1); }
+  .teil.oben { transform: translateY(-28px); }
+  .an .teil { opacity: 1; transform: none; transition: opacity .4s ease-out calc(var(--n, 0) * .08s), transform .6s cubic-bezier(.2, .8, .2, 1) calc(var(--n, 0) * .08s); }
+  .tafel { position: absolute; inset: 0; background: var(--farbe); opacity: 0; transition: opacity .5s ease-in .1s; }
+  .an .tafel { opacity: 1; transition: opacity .5s ease-out; }
+  .neu { animation: neu .5s cubic-bezier(.2, .8, .2, 1); }
+  @keyframes neu { 0% { transform: scale(1.4); } 100% { transform: scale(1); } }
+  .ohne-animation, .ohne-animation * { transition: none !important; animation-duration: 0s !important; }

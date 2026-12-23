@@ -120,6 +120,17 @@ Das Programm selbst nimmt für Tests Umgebungsvariablen: `GRAFIKTOOL_DATEN` (Ord
 - Adressen: `GET /api/bauanleitung`, `POST /api/vorlagen/text`, `POST /api/vorlagen/video`, `PUT` und `DELETE /api/vorlagen/<id>`, `GET /api/produktionen/<id>/export`.
 - `src/beigaben/video/index.html` ist die Seite hinter jeder Video-Vorlage. Was sie zeigt, steht in ihrem Block `einstellungen`.
 
+## Arten von Produktionen
+
+- `vorlagen-arten/` enthält die Grafiken, die beim Anlegen zur Auswahl stehen. `basis.css` und `basis.js` gelten für alle, `src/kern/arten.ts` setzt sie beim Anlegen für `/*BASIS*/` und `//BASIS` ein und legt die Schriften dazu. Die fertigen Ordner in der Produktion funktionieren dann jeder für sich.
+- Eine Vorlage kann mehrere Feldbeschreibungen haben, zum Beispiel `spielstand/fussball.json` und `spielstand/handball.json` zur selben `index.html`.
+- Neue Art oder Sportart: Eintrag in `ARTEN`. `test/kern/arten.test.ts` prüft jede.
+- `src/kern/spieluhr.ts` und `src/kern/darts.ts` rechnen, bedient wird über `POST /api/uhr` und `POST /api/darts`.
+
+## Rückgängig
+
+`src/kern/verlauf.ts` merkt sich im Speicher, was ein Bedienplatz unter „Vorbereiten“ geändert hat. Rückgängig macht jeder nur seine eigenen Schritte. Gelöschte und ersetzte Vorlagen liegen so lange in Ordnern, deren Name mit `.rueckgaengig-` beginnt, beim nächsten Start werden sie entfernt.
+
 ## Bedienoberfläche
 
 | Datei in `src/ui/` | Inhalt |
@@ -136,6 +147,8 @@ Das Programm selbst nimmt für Tests Umgebungsvariablen: `GRAFIKTOOL_DATEN` (Ord
 | `entwurf.ts` | Eingaben an einer vorbereiteten Grafik speichern, für „Vorbereiten“ und den Stift in „Live“ |
 | `vorschau.tsx` | Vorschaubild: lädt die echte Vorlage in einen kleinen `iframe`, füllt sie mit `update()` und stellt sie mit `sofort()` hin. Nur sichtbare Bilder sind geladen. Kleine Grafiken werden vergrößert gezeigt. |
 | `helfer.ts` | Titel und Einordnung der Grafiken, ohne DOM |
+| `spieluhr.tsx`, `darts.tsx` | Knöpfe für Sport in „Live“ |
+| `uebernehmen.tsx`, `verlauf.tsx` | Vorlagen aus einer anderen Produktion holen, Rückgängig und Wiederholen |
 | `dienste.ts` | was alle Ansichten gemeinsam brauchen |
 
 Eingaben unter „Vorbereiten“ speichert die Oberfläche nach einer kurzen Pause von selbst. Auf Sendung gehen sie nur per Knopf.

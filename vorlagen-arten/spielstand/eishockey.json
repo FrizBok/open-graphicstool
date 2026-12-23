@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "name": "Spielstand Eishockey",
+  "beschreibung": "Restzeit im Drittel, Tore, Strafzeiten und Auszeit oben links.",
+  "ebene": 1,
+  "aufloesung": { "breite": 1920, "hoehe": 1080 },
+  "ausblendDauer": 600,
+  "felder": [
+    {"id": "heim", "typ": "text", "label": "Team links", "beispiel": "HEIM", "gemeinsam": "heim"},
+    {"id": "gast", "typ": "text", "label": "Team rechts", "beispiel": "GAST", "gemeinsam": "gast"},
+    {"id": "zeit", "typ": "spieluhr", "label": "Minuten je Drittel", "teams": ["heim", "gast"], "abschnitte": ["1. Drittel", "2. Drittel", "3. Drittel", {"name": "Verlängerung", "dauer": 300}], "richtung": "ab", "strafen": [120, 300], "auszeit": 30, "beispiel": 1200},
+    {"id": "heimPunkte", "typ": "zahl", "label": "Tore links", "min": 0, "schritt": 1, "beispiel": 0, "knoepfe": {"minus": "−1", "plus": "+1"}, "gemeinsam": "heimpunkte"},
+    {"id": "gastPunkte", "typ": "zahl", "label": "Tore rechts", "min": 0, "schritt": 1, "beispiel": 0, "knoepfe": {"minus": "−1", "plus": "+1"}, "gemeinsam": "gastpunkte"},
+    {"id": "heimFarbe", "typ": "farbe", "label": "Farbe links", "gruppe": "Gestaltung", "beispiel": "#e5342b", "gemeinsam": "heimfarbe"},
+    {"id": "gastFarbe", "typ": "farbe", "label": "Farbe rechts", "gruppe": "Gestaltung", "beispiel": "#2f7de0", "gemeinsam": "gastfarbe"},
+    {"id": "akzent", "typ": "farbe", "label": "Akzentfarbe", "gruppe": "Gestaltung", "beispiel": "#2fd4ec"}
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "name": "Bauchbinde zwei Personen",
+  "beschreibung": "Zwei Personen nebeneinander, unten links und unten rechts.",
+  "ebene": 2,
+  "aufloesung": { "breite": 1920, "hoehe": 1080 },
+  "ausblendDauer": 600,
+  "felder": [
+    {"id": "name1", "typ": "text", "label": "Name links", "beispiel": "Dr. Anna Beispiel"},
+    {"id": "funktion1", "typ": "text", "label": "Funktion links (leer = ohne)", "beispiel": "Moderation"},
+    {"id": "name2", "typ": "text", "label": "Name rechts", "beispiel": "Bert Muster"},
+    {"id": "funktion2", "typ": "text", "label": "Funktion rechts (leer = ohne)", "beispiel": "Musterverein"},
+    {"id": "akzent", "typ": "farbe", "label": "Akzentfarbe", "gruppe": "Gestaltung", "beispiel": "#2fd4ec"}
+  ]
+}

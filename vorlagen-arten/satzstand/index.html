@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Punkte und Sätze</title>
+<link rel="stylesheet" href="schrift/schrift.css">
+<style>
+/*BASIS*/
+
+  .tabelle { position: absolute; left: 96px; top: 60px; width: max-content; border-radius: 14px; overflow: hidden; }
+  .reihe { display: flex; align-items: stretch; height: 68px; }
+  .reihe + .reihe { border-top: 1px solid rgba(242, 239, 233, .16); }
+  .reihe > div { display: flex; align-items: center; justify-content: center; }
+  .streifen { flex: none; width: 12px; }
+  .reihe > .team { width: 340px; justify-content: space-between; padding: 0 20px 0 24px; font-weight: 700; }
+  .team .name { display: block; max-width: 290px; line-height: 1.3; }
+  .ball { width: 16px; height: 16px; border-radius: 50%; background: var(--akzent); opacity: 0; }
+  .ball.da { opacity: 1; }
+  .saetze { width: 68px; font-weight: 600; font-size: 38px; background: rgba(242, 239, 233, .12); }
+  .punkte { width: 92px; font-weight: 600; font-size: 42px; background: var(--akzent); color: var(--auf-akzent); }
+  .punkte span, .saetze span { display: inline-block; }
+  #ergebnisse { position: absolute; left: 96px; top: 210px; padding: 8px 18px; border-radius: 10px; font-size: 28px; line-height: 1.3; max-width: 700px; }
+</style>
+</head>
+<body>
+<div id="wurzel">
+  <div class="tabelle flaeche teil oben">
+    <div class="reihe">
+      <div class="streifen" id="farbe1"></div>
+      <div class="team"><span class="name kurz" id="heim"></span><span class="ball" id="ball1"></span></div>
+      <div class="saetze mono"><span id="heimSaetze"></span></div>
+      <div class="punkte mono"><span id="heimPunkte"></span></div>
+    </div>
+    <div class="reihe">
+      <div class="streifen" id="farbe2"></div>
+      <div class="team"><span class="name kurz" id="gast"></span><span class="ball" id="ball2"></span></div>
+      <div class="saetze mono"><span id="gastSaetze"></span></div>
+      <div class="punkte mono"><span id="gastPunkte"></span></div>
+    </div>
+  </div>
+  <div class="flaeche mono kurz teil oben" id="ergebnisse" style="--n: 1"></div>
+</div>
+<script>
+//BASIS
+function zeichne() {
+  setze('heim', daten.heim, 36, 28);
+  setze('gast', daten.gast, 36, 28);
+  for (const f of ['heimPunkte', 'gastPunkte', 'heimSaetze', 'gastSaetze']) setzeZahl(f, daten[f]);
+  $('farbe1').style.background = istFarbe(daten.heimFarbe) ? daten.heimFarbe : 'transparent';
+  $('farbe2').style.background = istFarbe(daten.gastFarbe) ? daten.gastFarbe : 'transparent';
+  $('ball1').classList.toggle('da', daten.aufschlag === 'heim');
+  $('ball2').classList.toggle('da', daten.aufschlag === 'gast');
+  setze('ergebnisse', daten.ergebnisse);
+}
+</script>
+</body>
+</html>
