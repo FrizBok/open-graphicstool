@@ -20,7 +20,7 @@ export function Uebernehmen({ onZu, onFertig }: { onZu: () => void; onFertig: (i
 
   useEffect(() => {
     void tu(async () => {
-      const liste = (await holen<ProduktionKurz[]>('/api/produktionen')).filter((p) => p.id !== produktion.id);
+      const liste = (await holen<ProduktionKurz[]>('/api/produktionen')).filter((p) => p.id !== produktion.id && !p.fehlt);
       // Archivierte stehen unten, gerade dort liegen aber oft die Vorlagen vom letzten Mal.
       liste.sort((a, b) => Number(a.archiviert) - Number(b.archiviert));
       setAndere(liste);

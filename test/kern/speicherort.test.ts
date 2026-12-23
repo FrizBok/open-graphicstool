@@ -168,7 +168,9 @@ test('ist der Ort einer Produktion nicht erreichbar, bleibt sie in der Liste und
   gut(await api('sendung/produktion', 'POST', { id: 'Berlin' }));
 });
 
-test('eine nicht erreichbare Produktion lässt sich aus der Liste nehmen, ihre Dateien bleiben', async () => {
+const LAUFWERK = { skip: process.platform === 'win32' && 'Windows benennt keinen Ordner um, den das Programm beobachtet' };
+
+test('eine nicht erreichbare Produktion lässt sich aus der Liste nehmen, ihre Dateien bleiben', LAUFWERK, async () => {
   gut(await lege('Berlin', p('Stick')));
   gut(await api('sendung/produktion', 'POST', { id: 'Beispiel-Produktion' }));
   await fs.rename(p('Stick'), p('abgezogen'));
@@ -194,7 +196,7 @@ test('fehlt der Standardordner beim Start, legt das Programm nichts Falsches an'
   assert.deepEqual(await ids(), ['Beispiel-Produktion', 'Berlin']);
 });
 
-test('verschwindet der Ort der offenen Produktion, bleibt sie auf Sendung', async () => {
+test('verschwindet der Ort der offenen Produktion, bleibt sie auf Sendung', LAUFWERK, async () => {
   gut(await lege('Berlin', p('Stick')));
   await vorlage('titel');
   gut(await api('sendung/zeigen', 'POST', { vorlage: 'titel' }));

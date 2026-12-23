@@ -434,7 +434,7 @@ test('Zeiten werden auf die Uhr des anderen PCs umgerechnet', () => {
   assert.equal(verschiebeAblauf('{kaputt', 1000), '{kaputt');
 });
 
-test('Produktionen an anderen Orten: der Notfall-PC kopiert sie, und ein fehlendes Laufwerk löscht dort nichts', async () => {
+test('Produktionen an anderen Orten: der Notfall-PC kopiert sie, und ein fehlendes Laufwerk löscht dort nichts', { skip: process.platform === 'win32' && 'Windows benennt keinen Ordner um, den das Programm beobachtet' }, async () => {
   const { a, b } = await paar();
   const stick = path.join(a.ordner, 'Stick');
   await fs.mkdir(stick);

@@ -522,12 +522,14 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
   const beobachtet = new Map<string, () => void>();
   let beobachtenAn = false;
   let siehtNach = false;
+  /** Ordner einer Produktion, die gerade gelöscht wird. Unter Windows hielte das Beobachten ihn fest. */
+  let losgelassen: string | null = null;
   /**
    * Beobachtet den Standardordner und jede Produktion an einem anderen Ort. Was nicht mehr dazugehört oder umzieht, wird
    * sofort losgelassen. Ob ein Ordner da ist, fragt der Kern nebenher: Ein totes Netzlaufwerk darf die Sendung nicht aufhalten.
    */
   function beobachte(): void {
-    const soll = () => new Set(beobachtenAn ? [produktionen.ordner, ...produktionen.einzelne()] : []);
+    const soll = () => new Set(beobachtenAn ? [produktionen.ordner, ...produktionen.einzelne()].filter((o) => o !== losgelassen) : []);
     let neu = false;
     const lassLos = (o: string) => {
       beobachtet.get(o)?.();
@@ -610,9 +612,17 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
     if (produktion?.id !== id && (await produktionen.gesperrt(id)) && !(await produktionen.existiert(id))) {
       await produktionen.vergiss(id);
       produktionenGeaendert();
+      beobachte();
       return;
     }
-    await nimmWeg(id, () => produktionen.loesche(id, opt.papierkorb));
+    losgelassen = produktionen.pfad(id);
+    beobachte();
+    try {
+      await nimmWeg(id, () => produktionen.loesche(id, opt.papierkorb));
+    } finally {
+      losgelassen = null;
+      beobachte();
+    }
     geloescht = [...geloescht.filter((x) => x !== id), id].slice(-200);
     await merkeEinstellung('geloescht', geloescht);
   }
@@ -1294,7 +1304,6 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
       }
       if (methode === 'DELETE' && a && !b) {
         await loescheProduktion(a);
-        beobachte();
         return sendeJson(res, 200, { ok: true });
       }
       if (methode === 'GET' && a && !b) {

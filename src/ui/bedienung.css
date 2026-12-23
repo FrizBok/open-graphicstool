@@ -430,6 +430,10 @@ h3.gruppe { font-size: 14px; color: var(--leise); }
 .prodliste li { display: flex; align-items: center; border-radius: 6px; background: var(--hoch); }
 .prodliste li:has(> button.n:hover) { background: #3b3e43; }
 .prodliste .n { flex: 1; padding: 11px 14px; font-weight: 600; border-radius: 6px; overflow-wrap: anywhere; }
+.ort { margin: 0; font-size: 14px; color: var(--leise); font-weight: 400; overflow-wrap: anywhere; }
+.ort b { display: block; color: var(--text); font-weight: 600; }
+.feld > .ort + .knopfreihe { margin-top: 8px; }
+.orte .knopf { margin-right: 8px; flex: none; }
 .archiv { margin-top: 16px; }
 .archiv > summary { font-size: 14px; font-weight: 600; }
 .archiv[open] > summary { margin-bottom: 6px; }

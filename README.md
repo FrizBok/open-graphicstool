@@ -81,6 +81,12 @@ Meldet das Tool Fehler oder Hinweise, kopiert „Für Claude kopieren“ sie so,
 
 **Produktion sichern:** auf den Namen der Produktion klicken → **⋯ → Als ZIP sichern**. Die Datei lässt sich auf einem anderen PC importieren.
 
+**Speicherort wählen:** auf den Namen der Produktion klicken → **Speicherort**. Dort stellst du am Grafik-PC den Standardordner ein, in dem neue Produktionen entstehen.
+- Für eine einzelne Produktion wählst du beim Anlegen einen anderen Ordner, oder später über **⋯ → Verschieben**. Alle Dateien ziehen mit.
+- Ein neuer Standardordner verschiebt nichts. Vorhandene Produktionen bleiben, wo sie sind, und stehen weiter in der Liste. Unter **Speicherort** holst du sie mit **Hierher verschieben** nach.
+- Fehlt ein Laufwerk, steht bei der Produktion „Gerade nicht erreichbar“. Sobald es wieder da ist, lässt sie sich wieder öffnen. Vor dem Abziehen das Programm beenden.
+- Was auf Sendung ist, lässt sich erst nach dem Ausblenden verschieben. Während einer Sendung sollte die offene Produktion auf einer eingebauten Festplatte liegen.
+
 **Produktion archivieren oder löschen:** auf den Namen der Produktion klicken. „Archivieren“ und „Löschen“ stehen im Menü **⋯**, oben für die offene Produktion und in der Liste darunter für jede andere.
 - **Archivieren** räumt nur die Liste auf, auch in Companion. Die Dateien bleiben, wo sie sind. Unter **Archiv** holst du die Produktion mit einem Klick zurück.
 - **Löschen** legt den ganzen Ordner der Produktion in den Papierkorb des Grafik-PCs. Von dort lässt er sich wiederherstellen.

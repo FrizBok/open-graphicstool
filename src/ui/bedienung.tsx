@@ -55,6 +55,7 @@ function App({ pruefeZugang }: { pruefeZugang: () => Promise<void> }) {
   const [zustand, setZustand] = useState<ZustandNachricht | null>(null);
   const [verbunden, setVerbunden] = useState(false);
   const [produktionen, setProduktionen] = useState<ProduktionKurz[]>([]);
+  const [umzug, setUmzug] = useState<string | null>(null);
   const [medien, setMedien] = useState<string[]>([]);
   const [medienStand, setMedienStand] = useState(0);
   const [ort, setOrt] = useState<Ort | null>(ORTE[location.hash] ?? null);
@@ -645,9 +646,9 @@ function App({ pruefeZugang }: { pruefeZugang: () => Promise<void> }) {
           onWahl={async (id) => {
             if (d ? await d.waehleProduktion(id) : await tu(() => senden('/api/sendung/produktion', { id }))) setDialog(null);
           }}
-          onAnlegen={async (name, aufloesung, art) => {
+          onAnlegen={async (name, aufloesung, art, ordner) => {
             if (anzahl > 0 && !(await fragen({ titel: 'Jetzt anlegen?', text: 'Die neue Produktion wird sofort geöffnet. Dabei verschwinden alle Grafiken von der Sendung.', ja: 'Anlegen, alles ausblenden' }))) return;
-            await senden('/api/produktionen', { name, aufloesung, art });
+            await senden('/api/produktionen', { name, aufloesung, art, ordner: ordner ?? undefined });
             setDialog(null);
             setOrt(VORBEREITEN);
           }}
@@ -664,7 +665,23 @@ function App({ pruefeZugang }: { pruefeZugang: () => Promise<void> }) {
               melde(archiviert ? `„${p.name}“ liegt jetzt im Archiv.` : `„${p.name}“ ist wieder in der Liste.`, 'info');
             })
           }
+          zieht={umzug}
+          onOrte={() => void ladeProduktionen()}
+          onVerschieben={async (p, ordner) => {
+            setUmzug(p.name);
+            await tu(async () => {
+              await senden(`/api/produktionen/${encodeURIComponent(p.id)}/verschieben`, { ordner });
+              melde(`„${p.name}“ ist verschoben.`, 'info');
+            });
+            await ladeProduktionen();
+            setUmzug(null);
+          }}
           onLoeschen={async (p) => {
+            if (p.fehlt) {
+              if (!(await fragen({ titel: `„${p.name}“ aus der Liste nehmen?`, text: `Ihr Ordner in „${p.ordner}“ ist gerade nicht erreichbar. Die Dateien dort bleiben unverändert.`, ja: 'Aus der Liste nehmen' }))) return;
+              await tu(() => loeschen(`/api/produktionen/${encodeURIComponent(p.id)}`));
+              return void ladeProduktionen();
+            }
             const text = info?.papierkorb
               ? 'Alle Grafiken, Vorlagen, Bilder und Videos dieser Produktion kommen in den Papierkorb des Grafik-PCs.'
               : 'Alle Grafiken, Vorlagen, Bilder und Videos dieser Produktion werden gelöscht. Das lässt sich nicht rückgängig machen.';
