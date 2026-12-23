@@ -544,6 +544,8 @@ export class Notfall {
     const liste = async (pfad: string, abbruch: AbortSignal) => (await hole(pfad, AbortSignal.any([abbruch, AbortSignal.timeout(20_000)]))).json();
     return {
       produktionen: async (abbruch) => (await liste('produktionen', abbruch)) as string[],
+      // Ein Haupt-PC mit einer älteren Version kennt diese Frage nicht.
+      geloescht: async (abbruch) => (await liste('geloescht', abbruch).catch(() => [])) as string[],
       dateien: async (id, abbruch) => (await liste(`dateien/${encodeURIComponent(id)}`, abbruch)) as FernDatei[],
       lade: async (id, pfad, abbruch) => Readable.fromWeb((await hole(`datei/${encodeURIComponent(id)}?pfad=${encodeURIComponent(pfad)}`, abbruch)).body as never),
     };

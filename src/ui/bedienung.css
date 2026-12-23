@@ -348,9 +348,24 @@ label.knopf[aria-disabled='true'] { opacity: 0.45; cursor: default; }
 .thema section h3 { margin: 0; }
 .thema .fuss { margin-top: auto; }
 .knopfreihe { display: flex; flex-wrap: wrap; gap: 8px; }
-.prodliste { margin: 0 -12px; }
-.prodliste button { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 24px; align-items: center; width: 100%; padding: 12px; border-radius: 6px; }
-.prodliste button:hover { background: var(--hoch); }
+/* Überschriften leise, jede Produktion eine eigene Fläche: So ist beides auf einen Blick zu unterscheiden. */
+h3.gruppe { font-size: 14px; color: var(--leise); }
+.prodliste { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.prodliste li { display: flex; align-items: center; border-radius: 6px; background: var(--hoch); }
+.prodliste li:has(> button.n:hover) { background: #3b3e43; }
+.prodliste .n { flex: 1; padding: 11px 14px; font-weight: 600; border-radius: 6px; overflow-wrap: anywhere; }
+.archiv { margin-top: 16px; }
+.archiv > summary { font-size: 14px; font-weight: 600; }
+.archiv[open] > summary { margin-bottom: 6px; }
+.mehr { width: 42px; padding: 0; font-size: 18px; }
+.prodliste .mehr { background: none; color: var(--leise); }
+.prodliste .mehr:hover { color: var(--text); }
+.mehrmenue { position: fixed; inset: auto; margin: 0; padding: 6px; border: 0; border-radius: 8px; background: #3b3e43; color: var(--text); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45); }
+.mehrmenue p { width: 0; min-width: 100%; padding: 4px 12px 8px; }
+.mehrmenue button, .mehrmenue a { display: block; width: 100%; padding: 9px 40px 9px 12px; border-radius: 4px; white-space: nowrap; }
+.mehrmenue button:hover:enabled, .mehrmenue a:hover { background: #4a4d52; }
+.mehrmenue button:disabled { opacity: 0.45; }
+.vorhanden { margin-top: 32px; }
 .oeffnen { font-weight: 550; }
 .schritte { margin: 0; padding: 0 0 0 22px; display: grid; gap: 20px; }
 .schritte li { padding-left: 6px; }

@@ -163,6 +163,23 @@ test('Änderungen laufen mit: Grafiken, Listen, Zahlen, Ablauf, neue Vorlagen, g
   await bis(async () => (await namen(b))[0] === 'Zwei', 'Sendung in der neuen Produktion');
 });
 
+test('eine gelöschte Produktion verschwindet auch auf dem Notfall-PC, eigene Dateien dort bleiben', async () => {
+  const { a, b } = await paar();
+  const aufloesung = { breite: 1920, hoehe: 1080 };
+  for (const name of ['Weg', 'Eigenes', 'Archiv']) await a.tu('produktionen', 'POST', { name, aufloesung, auswaehlen: false });
+  const da = (name: string) => fs.access(b.datei(name, 'produktion.json')).then(() => true, () => false);
+  await bis(async () => (await da('Weg')) && (await da('Eigenes')) && (await da('Archiv')) && (await bereit(b)), 'kopiert', 20000);
+  await fs.writeFile(b.datei('Eigenes', 'notiz.txt'), 'nur hier');
+
+  await a.tu('produktionen/Archiv', 'PUT', { archiviert: true });
+  for (const name of ['Weg', 'Eigenes']) await a.tu(`produktionen/${name}`, 'DELETE');
+  await bis(async () => !(await da('Weg')) && !(await da('Eigenes')), 'gelöscht', 20000);
+  await bis(async () => (await b.tu('produktionen', 'GET')).some((p: { id: string; archiviert: boolean }) => p.id === 'Archiv' && p.archiviert), 'archiviert', 20000);
+  await bis(() => fs.access(b.datei('Weg')).then(() => false, () => true), 'kein leerer Ordner');
+  assert.equal(await fs.readFile(b.datei('Eigenes', 'notiz.txt'), 'utf8'), 'nur hier');
+  assert.equal((await b.api('produktionen/Archiv', 'DELETE')).status, 409, 'gelöscht wird nur am Haupt-PC');
+});
+
 test('Ausfall: der Notfall-PC merkt es, übernimmt auf Knopfdruck und macht an derselben Stelle weiter', async () => {
   const { a, b, k } = await paar();
   const ids: string[] = [];

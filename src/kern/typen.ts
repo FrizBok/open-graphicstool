@@ -90,12 +90,16 @@ export interface ProduktionDatei {
   format: 1;
   name: string;
   aufloesung: Aufloesung;
+  /** Fehlt, wenn die Produktion nicht im Archiv liegt. */
+  archiviert?: true;
 }
 
 export interface ProduktionKurz {
   id: string;
   name: string;
   aufloesung: Aufloesung;
+  /** Liegt im Archiv: nur noch dort zu sehen, die Dateien bleiben unverändert. */
+  archiviert: boolean;
   fehler: string[];
 }
 
@@ -347,6 +351,8 @@ export interface Info {
   ausgabe: Adresse[];
   /** true, wenn das Programm Ordner im Explorer oder Finder öffnen kann. */
   ordnerOeffnen: boolean;
+  /** true, wenn gelöschte Produktionen in den Papierkorb kommen. Sonst sind sie sofort weg. */
+  papierkorb: boolean;
   /** true, wenn die Bedienoberfläche auf dem Grafik-PC selbst läuft und nicht auf einem anderen Gerät. */
   amGrafikPc?: boolean;
   /** Adresse der Moduldatei für Companion, null in einem Bau ohne Modul. */

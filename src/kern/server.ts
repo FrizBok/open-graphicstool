@@ -60,6 +60,8 @@ export interface KernOptionen {
   updates?: UpdateProgramm;
   /** Öffnet einen Ordner im Explorer oder Finder. Nur im Programm vorhanden, nicht im reinen Server. */
   ordnerOeffnen?: (pfad: string) => void;
+  /** Legt einen Ordner in den Papierkorb. Nur im Programm vorhanden, der reine Server löscht endgültig. */
+  papierkorb?: (pfad: string) => Promise<void>;
   port: number;
   /** "0.0.0.0" = im ganzen Netzwerk erreichbar, "127.0.0.1" = nur auf diesem PC. */
   host: string;
@@ -321,7 +323,7 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
     const { rolle, partner, verbunden, kopie, konflikt } = notfall.stand();
     // Auf dem Stream Deck heißt Rot „auf Sendung“. Auf dem Notfall-PC ist das nichts.
     const ebenen = rolle === 'reserve' ? [] : ebenenFuerAusgabe();
-    return { produktion, produktionen: produktionenListe ?? [], ebenen, ablaufPosition, notfall: { rolle, partner: partner?.name ?? null, verbunden, konflikt, vollstaendig: !!kopie?.geprueft && !kopie.aktiv.dateien && !kopie.andere.dateien } };
+    return { produktion, produktionen: (produktionenListe ?? []).filter((p) => !p.archiviert), ebenen, ablaufPosition, notfall: { rolle, partner: partner?.name ?? null, verbunden, konflikt, vollstaendig: !!kopie?.geprueft && !kopie.aktiv.dateien && !kopie.andere.dateien } };
   };
   let produktionenStand = 0;
   async function ladeSteuerQuelle(): Promise<SteuerQuelle> {
@@ -468,6 +470,43 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
     sendung.setzeProduktion(id);
     await merkeEinstellung('produktion', id);
     verteileZustand();
+  }
+
+  /** Wechsel auf Wunsch eines Bedienplatzes. */
+  async function oeffneProduktion(id: string | null): Promise<void> {
+    if (id !== null && (await produktionen.existiert(id)) && (await produktionen.kurz(id)).archiviert) throw new EingabeFehler('Diese Produktion liegt im Archiv. Hole sie zuerst zurück.');
+    await waehleProduktion(id);
+  }
+
+  /**
+   * Nimmt eine Produktion aus der Auswahl, `fn` archiviert oder löscht sie. Ist sie gerade offen, öffnet sich vorher eine
+   * andere, damit niemand mehr ihre Dateien benutzt. Klappt `fn` nicht, bleibt sie offen.
+   */
+  function nimmWeg(id: string, fn: () => Promise<void>): Promise<void> {
+    return nacheinander(async () => {
+      if (!(await produktionen.existiert(id))) throw new EingabeFehler('Diese Produktion gibt es nicht mehr.');
+      const offen = produktion?.id === id;
+      if (offen) {
+        if (sendung.stand().ebenen.length) throw new EingabeFehler('Von dieser Produktion ist gerade etwas auf Sendung. Blende zuerst alles aus.');
+        await waehleProduktion((await produktionen.liste()).find((p) => p.id !== id && !p.archiviert)?.id ?? null);
+      }
+      try {
+        await fn();
+      } catch (e) {
+        if (offen && !sendung.stand().ebenen.length && (await produktionen.existiert(id))) await waehleProduktion(id);
+        throw e;
+      } finally {
+        produktionenGeaendert();
+      }
+    });
+  }
+
+  /** Gelöschte Produktionen. Der Notfall-PC räumt danach seine Kopien weg, sonst kämen sie bei einem Tausch der Rollen zurück. */
+  let geloescht = Array.isArray(einstellungen.geloescht) ? einstellungen.geloescht.filter(gueltigeKennung) : [];
+  async function loescheProduktion(id: string): Promise<void> {
+    await nimmWeg(id, () => produktionen.loesche(id, opt.papierkorb));
+    geloescht = [...geloescht.filter((x) => x !== id), id].slice(-200);
+    await merkeEinstellung('geloescht', geloescht);
   }
 
   async function neuEinlesen(): Promise<void> {
@@ -727,8 +766,8 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
   const gemerkt = einstellungen.produktion;
   if (typeof gemerkt === 'string' && (await produktionen.existiert(gemerkt))) await waehleProduktion(gemerkt);
   else {
-    const liste = await produktionen.liste();
-    if (liste[0]) await waehleProduktion(liste[0].id);
+    const erste = (await produktionen.liste()).find((p) => !p.archiviert);
+    if (erste) await waehleProduktion(erste.id);
   }
 
   function vorlageAusProduktion(id: unknown) {
@@ -772,7 +811,7 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
         if (!alt?.eintraege.some((x) => x.id === id)) throw new EingabeFehler('Diesen Eintrag gibt es in der Liste nicht mehr.');
         return { eintraege: alt.eintraege.map((x) => (x.id === id ? { ...x, aktiv: aktiv ?? !x.aktiv } : x)) };
       }),
-    waehleProduktion: (id) => nacheinander(() => waehleProduktion(id)),
+    waehleProduktion: (id) => nacheinander(() => oeffneProduktion(id)),
     async neuEinlesen() {
       produktionenGeaendert();
       await nacheinander(neuEinlesen);
@@ -793,7 +832,7 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
         bedienung.push({ name: `Im Netzwerk (${a.name})`, url: `http://${a.ip}:${port}/` });
       }
     }
-    return { version: opt.version, port, datenOrdner: produktionen.ordner, ausgabe, bedienung, ordnerOeffnen: !!opt.ordnerOeffnen, companionModul: existsSync(path.join(opt.oberflaecheOrdner, COMPANION_MODUL)) ? `/${COMPANION_MODUL}` : null };
+    return { version: opt.version, port, datenOrdner: produktionen.ordner, ausgabe, bedienung, ordnerOeffnen: !!opt.ordnerOeffnen, papierkorb: !!opt.papierkorb, companionModul: existsSync(path.join(opt.oberflaecheOrdner, COMPANION_MODUL)) ? `/${COMPANION_MODUL}` : null };
   }
 
   async function api(req: IncomingMessage, res: ServerResponse, pfad: string[], params: URLSearchParams): Promise<void> {
@@ -816,6 +855,10 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
         return sendeJson(res, 200, { ok: true });
       }
       if (methode === 'GET' && a === 'produktionen') return sendeJson(res, 200, (await produktionen.liste()).map((p) => p.id));
+      if (methode === 'GET' && a === 'geloescht') {
+        const da = new Set((await produktionen.liste()).map((p) => p.id));
+        return sendeJson(res, 200, geloescht.filter((id) => !da.has(id)));
+      }
       if (methode === 'GET' && b && gueltigeKennung(b) && a === 'dateien') {
         const ordner = produktionen.pfad(b);
         const liste: FernDatei[] = [];
@@ -950,10 +993,17 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
       if (a && !gueltigeKennung(a)) throw new HttpFehler(404, 'Diese Produktion gibt es nicht.');
       if (methode === 'PUT' && a && !b) {
         const k = await leseKoerper(req);
-        await produktionen.aendern(a, { name: k.name, aufloesung: k.aufloesung });
+        if (k.archiviert !== undefined && typeof k.archiviert !== 'boolean') throw new EingabeFehler('"archiviert" muss true oder false sein.');
+        const aendere = () => produktionen.aendern(a, { name: k.name, aufloesung: k.aufloesung, archiviert: k.archiviert as boolean | undefined });
+        if (k.archiviert) await nimmWeg(a, aendere);
+        else await aendere();
         produktionenGeaendert();
         if (produktion?.id === a) await nacheinander(neuEinlesen);
         return sendeJson(res, 200, await produktionen.kurz(a));
+      }
+      if (methode === 'DELETE' && a && !b) {
+        await loescheProduktion(a);
+        return sendeJson(res, 200, { ok: true });
       }
       if (methode === 'GET' && a && b === 'medien') return sendeJson(res, 200, await produktionen.medien(a));
       // Die ganze Produktion als ZIP-Datei, zum Sichern oder für einen anderen PC.
@@ -1141,7 +1191,7 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
       const k = await leseKoerper(req);
       switch (a) {
         case 'produktion':
-          await nacheinander(() => waehleProduktion(k.id === null ? null : String(k.id ?? '')));
+          await nacheinander(() => oeffneProduktion(k.id === null ? null : String(k.id ?? '')));
           return sendeJson(res, 200, { ok: true });
         case 'neu-einlesen':
           produktionenGeaendert();

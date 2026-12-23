@@ -76,7 +76,8 @@ async function importiereProduktion(produktionen: Produktionen, dateien: ZipDate
     const datei = path.join(vorlaeufig, PRODUKTION_DATEI);
     const { wert, fehler } = leseJson(await fs.readFile(datei, 'utf8'), PRODUKTION_DATEI);
     if (fehler || typeof wert !== 'object' || wert === null || Array.isArray(wert)) throw new EingabeFehler(fehler ?? `${PRODUKTION_DATEI} muss ein JSON-Objekt sein.`);
-    const inhalt = wert as Record<string, unknown>;
+    // Wer eine Sicherung einliest, will damit arbeiten. Sie kommt deshalb nie ins Archiv.
+    const { archiviert: _, ...inhalt } = wert as Record<string, unknown>;
     const grundname = typeof inhalt.name === 'string' && inhalt.name.trim() ? inhalt.name.trim() : wurzel.split('/').at(-1) || dateiname || 'Produktion';
 
     // Eine vorhandene Produktion wird nie überschrieben, die neue bekommt eine Nummer.
