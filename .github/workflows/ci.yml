@@ -28,8 +28,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    steps:
+        os: [ubuntu-latest, windows-latest]
+    steps: &tests
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -54,6 +54,15 @@ jobs:
       - name: Programmstart (Electron, mit virtuellem Bildschirm)
         if: runner.os == 'Linux'
         run: xvfb-run -a npm run test:electron
+
+  # Macs mit Apple-Chip sind bei GitHub manchmal ausgebucht, der Auftrag bricht dann nach 15 Minuten ab („not acquired by Runner“).
+  # Deshalb ein eigener Auftrag, der die Programmdateien nicht aufhält. Die Intel-Macs sind für die Videotests zu langsam.
+  test-mac:
+    name: Tests (macos-latest)
+    if: ${{ !inputs.nur_mac_probe }}
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps: *tests
 
   windows:
     name: Programmdateien Windows
@@ -88,7 +97,7 @@ jobs:
     name: Programmdateien macOS
     needs: test
     if: github.event_name != 'pull_request'
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -134,8 +143,11 @@ jobs:
 
   version:
     name: Neue Version veröffentlichen
-    needs: [windows, macos]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test, test-mac, windows, macos]
+    # Fehlgeschlagene Tests am Mac halten die Version auf, ein fehlender Mac nicht.
+    if: >-
+      always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.test.result == 'success'
+      && needs.windows.result == 'success' && needs.macos.result == 'success' && needs.test-mac.result != 'failure'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { after, before, test } from 'node:test';
+import { after, before, mock, test } from 'node:test';
 import { starteKern, type Kern } from '../../src/kern/server.ts';
 import type { Uhrwert, ZustandNachricht } from '../../src/kern/typen.ts';
 import { baueZip, BEISPIELE, tempOrdner } from './hilfen.ts';
@@ -55,6 +55,22 @@ test('Vorlagen aus einer ZIP-Datei landen in der gewählten Produktion, vorhande
   assert.equal(r.status, 201);
   assert.equal(await fs.readFile(P('Beispiel-Produktion', 'vorlagen', 'start', 'index.html'), 'utf8'), 'zwei');
   assert.deepEqual((await fs.readdir(P())).filter((x) => x.startsWith('.')), [], 'keine Reste');
+});
+
+test('Ersetzen klappt auch, wenn der Virenscanner den Ordner zwei Sekunden festhält', async () => {
+  const echt = fs.rename;
+  const frei = Date.now() + 2000;
+  const halt = mock.method(fs, 'rename', async (von: string, nach: string) => {
+    if (path.basename(nach) === 'start' && Date.now() < frei) throw Object.assign(new Error('gesperrt'), { code: 'EPERM' });
+    return echt(von, nach);
+  });
+  try {
+    const r = await api('import?ersetzen=1', 'POST', baueZip({ 'start/vorlage.json': STARTSCREEN, 'start/index.html': 'drei' }));
+    assert.equal(r.status, 201, r.daten.fehler);
+  } finally {
+    halt.mock.restore();
+  }
+  assert.equal(await fs.readFile(P('Beispiel-Produktion', 'vorlagen', 'start', 'index.html'), 'utf8'), 'drei');
 });
 
 test('eine ganze Produktion importieren, ein zweites Mal daneben statt darüber', async () => {

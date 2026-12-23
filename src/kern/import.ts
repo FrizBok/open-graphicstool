@@ -7,7 +7,7 @@ import type { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { EingabeFehler } from './fehler.ts';
 import { dateiName, gueltigeKennung, ordnerName } from './namen.ts';
-import { ABLAUF_DATEI, alleDateien, BILD_ENDUNGEN, kopiereOrdner, LISTEN_ORDNER, MEDIEN_ORDNER, PRODUKTION_DATEI, schreibeSicher, verschiebe, VORLAGE_DATEI, VORLAGE_HTML, VORLAGEN_ORDNER, type Produktionen } from './produktionen.ts';
+import { ABLAUF_DATEI, alleDateien, BILD_ENDUNGEN, kopiereOrdner, LISTEN_ORDNER, MEDIEN_ORDNER, ORDNER_GEDULD, PRODUKTION_DATEI, schreibeSicher, verschiebe, VORLAGE_DATEI, VORLAGE_HTML, VORLAGEN_ORDNER, type Produktionen } from './produktionen.ts';
 import { untersucheVideo, VIDEO_ENDUNGEN } from './videodatei.ts';
 import { leseJson, pruefeVorlage, verweise } from './vorlage.ts';
 import { fuegeZusammen, zerlegeText } from './vorlagentext.ts';
@@ -88,7 +88,7 @@ async function importiereProduktion(produktionen: Produktionen, dateien: ZipDate
     for (let i = 2; await existiert(path.join(produktionen.ordner, id)); i++) id = `${basis}-${i}`;
 
     await fs.writeFile(datei, JSON.stringify({ ...inhalt, name }, null, 2) + '\n');
-    await verschiebe(vorlaeufig, path.join(produktionen.ordner, id));
+    await verschiebe(vorlaeufig, path.join(produktionen.ordner, id), ORDNER_GEDULD);
     return { id, name };
   } finally {
     await weg(vorlaeufig);
@@ -132,11 +132,11 @@ export async function importiereZip(produktionen: Produktionen, zip: Buffer, opt
       const ziel = path.join(ordner, z.id);
       const alt = path.join(vorlaeufig, 'alt', z.id);
       const gabEs = await existiert(ziel);
-      if (gabEs) await verschiebe(ziel, alt);
+      if (gabEs) await verschiebe(ziel, alt, ORDNER_GEDULD);
       try {
-        await verschiebe(path.join(vorlaeufig, 'neu', z.id), ziel);
+        await verschiebe(path.join(vorlaeufig, 'neu', z.id), ziel, ORDNER_GEDULD);
       } catch (e) {
-        if (gabEs) await verschiebe(alt, ziel);
+        if (gabEs) await verschiebe(alt, ziel, ORDNER_GEDULD);
         throw e;
       }
     }
@@ -252,7 +252,7 @@ async function importiereSeite(produktionen: Produktionen, produktion: string, d
     await entpackeNach(vorlaeufig, dateien, wurzel, () => true);
     const alt = path.join(vorlaeufig, seite.pfad.split('/').at(-1)!);
     if (path.basename(alt) !== VORLAGE_HTML) await verschiebe(alt, path.join(vorlaeufig, VORLAGE_HTML));
-    await verschiebe(vorlaeufig, path.join(ordner, id));
+    await verschiebe(vorlaeufig, path.join(ordner, id), ORDNER_GEDULD);
   } finally {
     await weg(vorlaeufig);
   }
@@ -288,7 +288,7 @@ export async function loescheVorlage(produktionen: Produktionen, produktion: str
   if (!(await existiert(ordner))) throw new EingabeFehler('Diese Vorlage gibt es nicht mehr.');
   // Erst beiseite, dann löschen: Hält Windows eine Datei fest, bleibt keine halbe Vorlage übrig.
   const beiseite = path.join(produktionen.ordner, `.geloescht-${randomUUID()}`);
-  await verschiebe(ordner, beiseite);
+  await verschiebe(ordner, beiseite, ORDNER_GEDULD);
   await weg(beiseite);
 }
 
