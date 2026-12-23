@@ -1,6 +1,6 @@
 // Rückgängig und Wiederholen in „Vorbereiten“: zwei Knöpfe und die gewohnten Tasten.
 
-import { useEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 
 export type Richtung = 'zurueck' | 'vor';
 export interface VerlaufStand {
@@ -17,7 +17,8 @@ const TASTE = /Mac/.test(navigator.platform) ? 'Cmd' : 'Strg';
 export function useVerlaufTasten(an: boolean, los: (r: Richtung) => void): void {
   const ruf = useRef(los);
   ruf.current = los;
-  useEffect(() => {
+  // Sofort beim Wechsel des Bereichs: Ein Effekt nach dem nächsten Bild nähme in Live noch einen Tastendruck an.
+  useLayoutEffect(() => {
     if (!an) return;
     let anfang = '';
     const textfeld = (el: Element | null) => (el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && /^(text|search|number|url|email|tel|password)$/.test(el.type)) ? el : null);

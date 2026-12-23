@@ -89,7 +89,12 @@ test('In Live macht Strg + Z nichts', async () => {
   await feld().fill('Neu');
   await ui.keyboard.press('Tab');
   await bis(async () => (await namen())[0] === 'Neu');
-  await ui.getByRole('tab', { name: 'Live' }).click();
+  // Die Taste kommt, sobald Live zu sehen ist, noch vor dem nächsten Bild.
+  await ui.getByRole('tab', { name: 'Live' }).evaluate(async (tab: HTMLElement) => {
+    tab.click();
+    while (tab.getAttribute('aria-selected') !== 'true') await Promise.resolve();
+    dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true }));
+  });
   await ui.keyboard.press('Control+z');
   await ui.waitForTimeout(300);
   assert.equal((await namen())[0], 'Neu');
