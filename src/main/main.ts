@@ -180,7 +180,7 @@ function menue(): void {
 
 /** Fragt nach, wenn noch Grafiken auf Sendung sind. Gibt true zurück, wenn beendet werden darf. */
 function darfBeenden(): boolean {
-  if (beendenBestaetigt || !kern) return true;
+  if (beendenBestaetigt || !kern || !kern.sendet()) return true;
   const aufSendung = kern.sendung.stand().ebenen.length;
   if (aufSendung > 0) {
     const optionen = {

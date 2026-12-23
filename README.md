@@ -2,7 +2,7 @@
 
 Desktop-Programm für Stream-Grafiken (Bauchbinden, Vollbilder, Spielstände), das ohne Internet läuft. Die Grafiken gehen als Browser-Quelle an OBS oder vMix, als Vollbild auf einen weiteren Bildschirm oder in einen Bildmischer (HDMI, DisplayPort, USB-C) und als NDI-Quelle ins Netzwerk.
 
-Der Plan steht in [docs/plan.md](docs/plan.md). Gebaut wird in fünf Stufen. **Stand: Stufe 3 (Vorbereiten, Live, Ablauf, Countdown, Companion, Tastenkürzel, Bedienung von anderen Geräten, neue Vorlagen von Claude, aus HTML-Seiten und Videos), dazu die Ausgabe auf Bildschirme, SDI und NDI aus den Stufen 4 und 5 und die MAZen.**
+Der Plan steht in [docs/plan.md](docs/plan.md). Gebaut wird in fünf Stufen. **Stand: Stufe 3 (Vorbereiten, Live, Ablauf, Countdown, Companion, Tastenkürzel, Bedienung von anderen Geräten, neue Vorlagen von Claude, aus HTML-Seiten und Videos), dazu die Ausgabe auf Bildschirme, SDI und NDI aus den Stufen 4 und 5, die MAZen und der Notfall-PC.**
 
 ## Installieren
 
@@ -53,7 +53,7 @@ Das Programmfenster ist die Bedienoberfläche mit zwei Bereichen, oben in der Mi
 
 Die Tasten wirken, solange das Fenster des Grafiktools vorn ist und du gerade nicht in ein Textfeld schreibst.
 
-Rot heißt immer „auf Sendung“. Ein Klick auf den Namen der Produktion oben links öffnet **Produktion und Ausgabe**. Links stehen die Themen mit ihrem Stand (Produktion, OBS und vMix, Bildschirme, SDI, NDI, Ton, andere Geräte, Stream Deck, Updates), rechts die Einstellungen dazu.
+Rot heißt immer „auf Sendung“. Ein Klick auf den Namen der Produktion oben links öffnet **Produktion und Ausgabe**. Links stehen die Themen mit ihrem Stand (Produktion, OBS und vMix, Bildschirme, SDI, NDI, Ton, andere Geräte, Stream Deck, Notfall-PC, Updates), rechts die Einstellungen dazu.
 
 Schließt du das Programm, während Grafiken auf Sendung sind, fragt es nach.
 
@@ -182,6 +182,39 @@ Die Ausgabe für OBS und vMix ist davon nicht betroffen, sie braucht nie eine PI
 ## Stream Deck mit Companion
 
 Für Bitfocus Companion ab Version 5.0 gibt es ein eigenes Modul, der Download liegt unter **Produktion und Ausgabe → Stream Deck**. Es zeigt, was auf Sendung ist, und neue Grafiken und Funktionen erscheinen darin von selbst. Einrichten und Bedienen: [docs/companion.md](docs/companion.md).
+
+## Notfall-PC
+
+Ein zweiter PC läuft mit demselben Stand mit: alle Produktionen mit Bildern und Videos, dazu was gerade auf Sendung ist, mit Countdown, Spielstand und laufender MAZ. Fällt der Haupt-PC aus, übernimmt er auf Knopfdruck und macht an derselben Stelle weiter.
+
+**Einrichten**
+
+1. Auf beiden PCs dieselbe Version installieren und beide ins selbe Netzwerk hängen, am besten per Kabel. Gib beiden im Router eine feste Adresse, sonst findet der Notfall-PC den Haupt-PC nach einem Neustart vielleicht nicht wieder.
+2. Am **zweiten** PC oben links auf den Namen der Produktion klicken → **Notfall-PC**, die Adresse des Haupt-PCs eintragen (sie steht dort auf derselben Seite) und, falls eingestellt, seine PIN.
+3. Bildschirme, SDI, NDI und Tongerät am Notfall-PC selbst einstellen. Er gibt dort nichts aus, bis er übernimmt.
+
+Eigene Produktionen des Notfall-PCs bleiben erhalten. Gibt es dort eine Datei mit demselben Namen und anderem Inhalt, legt das Programm sie vor dem Ersetzen in den Ordner **Sicherungen** neben „Produktionen“.
+
+**So kommt der Wechsel ins Bild**
+
+| Ausgabe | Was bei der Übernahme passiert |
+|---|---|
+| OBS und vMix mit Browser-Quelle | Eine Quelle reicht, sie wechselt von selbst zu dem PC, der sendet. Ist der Haupt-PC schon beim Start von OBS aus, die Adresse des Notfall-PCs eintragen. |
+| Bildmischer über HDMI oder SDI | Beide PCs anschließen, jeden an eigene Eingänge, und am Mischer umschalten. |
+| NDI | Jeder PC ist eine eigene Quelle. Beide anlegen und umschalten. |
+| Stream Deck | Companion wechselt von selbst, mit dem Modul ab Version 1.2. Dafür darf Companion nicht nur auf dem Haupt-PC laufen. |
+
+**Im Ernstfall**
+
+Meldet der Notfall-PC „… antwortet nicht“, dort auf **Übernehmen** klicken. Das geht auch vom Handy, wenn du die Adresse des Notfall-PCs öffnest, oder mit der Taste „Notfall-PC“ auf dem Stream Deck. Von selbst übernimmt er nie, denn aus der Ferne sieht ein gezogenes Netzwerkkabel genauso aus wie ein ausgefallener PC.
+
+- Bei einem Stromausfall bleibt die letzte Grafik in OBS stehen, bis jemand übernimmt. Danach dauert der Wechsel ein paar Sekunden.
+- War nur das Netzwerk weg und der Haupt-PC sendet noch, senden nach der Übernahme beide. Sobald sie sich wieder sehen, melden es beide, und du wählst, welcher weitermacht. Von selbst verschwindet nichts von der Sendung.
+- Startet der ausgefallene PC neu, läuft er von selbst als Notfall-PC mit. Zurück geht es dort mit **Übernehmen**.
+- Startet der Haupt-PC neu, bevor jemand übernommen hat, ist wie immer nichts auf Sendung, und der Notfall-PC folgt ihm.
+- Beim Aktualisieren zuerst den Notfall-PC, dann den Haupt-PC.
+
+Vor der ersten Sendung einmal am eigenen Aufbau ausprobieren: Netzwerkkabel am Haupt-PC ziehen und übernehmen.
 
 ## Ordner einer Produktion
 

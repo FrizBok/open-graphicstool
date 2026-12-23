@@ -307,11 +307,15 @@ export async function speichereVideo(produktionen: Produktionen, produktion: str
 
 export const MAX_EXPORT = 1024 * 1024 * 1024;
 
+/** Die Dateien, die zu einer Produktion gehören. Alles andere im Ordner bleibt beim Sichern und Abgleichen außen vor. */
+export const produktionsDateien = async (ordner: string): Promise<string[]> =>
+  (await alleDateien(ordner)).filter((p) => p === PRODUKTION_DATEI || p === ABLAUF_DATEI || PRODUKTIONS_TEILE.some((t) => p.startsWith(t + '/'))).filter((p) => !p.endsWith('.tmp') && !p.endsWith('/Thumbs.db'));
+
 /** Die ganze Produktion als ZIP-Datei, so wie importiereZip sie wieder annimmt. */
 export async function exportiere(produktionen: Produktionen, id: string): Promise<AsyncGenerator<Buffer>> {
   if (!(await produktionen.existiert(id))) throw new EingabeFehler('Diese Produktion gibt es nicht.');
   const ordner = produktionen.pfad(id);
-  const pfade = (await alleDateien(ordner)).filter((p) => p === PRODUKTION_DATEI || p === ABLAUF_DATEI || PRODUKTIONS_TEILE.some((t) => p.startsWith(t + '/'))).filter((p) => !p.endsWith('.tmp') && !p.endsWith('/Thumbs.db'));
+  const pfade = await produktionsDateien(ordner);
   let gesamt = 0;
   for (const p of pfade) gesamt += (await fs.stat(path.join(ordner, p))).size;
   if (gesamt > MAX_EXPORT || pfade.length > MAX_DATEIEN) throw new EingabeFehler('Die Produktion ist zu groß für eine ZIP-Datei (höchstens 1 GB). Kopiere stattdessen ihren Ordner.');

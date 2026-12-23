@@ -6,7 +6,7 @@ Steuert das Offline-Grafiktool: Grafiken, Ablauf, Countdown, Zahlen, Inhalte, Sp
 
 1. Das Grafiktool starten.
 2. Läuft Companion auf demselben PC, passt die Voreinstellung (`127.0.0.1`, Port `8090`). Sonst hier die IP-Adresse des Grafik-PCs eintragen. Sie steht im Grafiktool unter **Produktion und Ausgabe** (oben links auf den Namen der Produktion klicken).
-3. Verlangt das Grafiktool für andere Geräte eine **PIN**, sie hier eintragen. Auf demselben PC ist keine nötig.
+3. Verlangt das Grafiktool für andere Geräte eine **PIN**, sie hier eintragen. Auf demselben PC ist keine nötig, außer es gibt einen Notfall-PC.
 4. Wird die Verbindung nicht grün, am Grafik-PC prüfen, ob die Firewall das Grafiktool im privaten Netzwerk erlaubt.
 
 ### Tasten
@@ -23,6 +23,12 @@ Fertige Tasten liegen unter **Presets**. Sie kommen vom Grafiktool selbst und si
 - **Produktionen**: wechseln, solange nichts auf Sendung ist.
 
 **Rot** heißt auf Sendung. Ein **weißer Rand** heißt: kommt im Ablauf als Nächstes. Auf dem Stream Deck + drehst du an Countdown- und Zahlentasten hoch und runter und spulst mit der MAZ-Taste sekundenweise.
+
+### Notfall-PC
+
+Ist im Grafiktool ein Notfall-PC eingerichtet, trägt sich seine Adresse hier von selbst ein. Fällt der Grafik-PC aus, verbindet sich Companion mit dem Notfall-PC. Die Taste **Notfall-PC** (unter „Steuerung und Anzeige“) zeigt den Stand und übernimmt nach einem Ausfall auf Druck. Solange der Grafik-PC sendet und antwortet, tut sie nichts.
+
+Läuft Companion nur auf dem Grafik-PC selbst, fällt es mit ihm aus. Besser ist ein dritter PC oder der Notfall-PC.
 
 ### Wenn etwas Neues dazukommt
 

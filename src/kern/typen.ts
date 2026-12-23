@@ -237,6 +237,10 @@ export interface ZustandNachricht {
   /** Zuletzt gezeigter Eintrag des Ablaufs. "Weiter" macht dahinter weiter. */
   ablaufPosition: string | null;
   ton: TonStand;
+  /** "reserve": Dieser PC läuft nur mit. Seine Ausgaben bekommen keine Ebenen. */
+  rolle: Rolle;
+  /** Wo es weitergeht, wenn dieser PC ausfällt. null = kein zweiter PC eingerichtet. */
+  ausweich: Ausweich | null;
 }
 
 export interface VorlagenFehlerNachricht {
@@ -258,7 +262,77 @@ export interface PegelNachricht {
   werte: [number, number];
 }
 
-export type ServerNachricht = ZustandNachricht | VorlagenFehlerNachricht | AusgabenNachricht | PegelNachricht | UpdateNachricht;
+/** Lebenszeichen. Ein PC, dem der Strom ausgeht, meldet sich nicht ab, er schweigt nur noch. */
+export interface PulsNachricht {
+  art: 'puls';
+}
+/** Abstand der Lebenszeichen, und so lange darf es still sein, bevor eine Seite die Verbindung aufgibt. */
+export const PULS = 1000;
+export const STILLE = 4000;
+
+/** "haupt": Dieser PC sendet, auch ohne zweiten PC. "reserve": Er läuft als Notfall-PC mit und sendet nicht. */
+export type Rolle = 'haupt' | 'reserve';
+export interface Ausweich {
+  /** Kennung des PCs, von dem diese Nachricht kommt. Nur ein PC, der zu ihm gehört, darf übernehmen. */
+  pc: string;
+  /** "192.168.0.12:8090", bei mehreren Netzwerken alle Adressen des anderen PCs. */
+  adressen: string[];
+}
+/** Antwort auf GET /api/notfall/rolle, ohne PIN und von jeder Seite aus lesbar. */
+export interface RolleAntwort {
+  programm: 'offline-grafiktool';
+  /** Sprache zwischen den beiden PCs. Nur bei gleichem Format verstehen sie sich. */
+  format: number;
+  version: string;
+  pc: string;
+  name: string;
+  /** Kennung des zweiten PCs, null = keiner. */
+  partner: string | null;
+  rolle: Rolle;
+  /** Zählt bei jeder Übernahme hoch. Senden beide, hat der mit der höheren Zahl zuletzt übernommen. */
+  amtszeit: number;
+}
+export interface Menge {
+  dateien: number;
+  bytes: number;
+}
+/** Was dem Notfall-PC noch fehlt. */
+export interface KopieStand {
+  /** false, solange noch nicht alles verglichen ist. */
+  geprueft: boolean;
+  /** Produktion, die gerade gewählt ist. */
+  aktiv: Menge;
+  /** Alle anderen Produktionen. */
+  andere: Menge;
+  fehler: string;
+  /** Ordner, in dem Dateien dieses PCs liegen, die der Abgleich ersetzt hat. Leer = keine ersetzt. */
+  gesichert: string;
+}
+export interface NotfallStand {
+  rolle: Rolle;
+  /** Name dieses PCs. */
+  name: string;
+  /** null = kein zweiter PC eingerichtet. */
+  partner: { name: string; adressen: string[] } | null;
+  verbunden: boolean;
+  /** Wann der andere PC zuletzt zu hören war (Uhr dieses PCs), null = seit dem Start nicht. */
+  kontakt: number | null;
+  /** Warum keine Verbindung zustande kommt, leer = der andere PC antwortet einfach nicht. */
+  fehler: string;
+  kopie: KopieStand | null;
+  /** Um so viele Millisekunden geht die Uhr des Haupt-PCs vor. Nur auf dem Notfall-PC. */
+  versatz: number;
+  /** true: Beide PCs senden. */
+  konflikt: boolean;
+  /** Version des anderen PCs, wenn sie abweicht. */
+  andereVersion: string | null;
+}
+/** Nur an Bedienoberflächen. */
+export interface NotfallNachricht extends NotfallStand {
+  art: 'notfall';
+}
+
+export type ServerNachricht = ZustandNachricht | VorlagenFehlerNachricht | AusgabenNachricht | PegelNachricht | PulsNachricht | NotfallNachricht | UpdateNachricht;
 
 export interface Adresse {
   name: string;

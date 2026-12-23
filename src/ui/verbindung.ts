@@ -1,6 +1,6 @@
 // Verbindung der Bedienoberfläche zum Kern: Befehle per HTTP, Zustand per WebSocket.
 
-import type { ServerNachricht } from '../kern/typen.ts';
+import { STILLE, type ServerNachricht } from '../kern/typen.ts';
 
 /** Meldung des Kerns, fertig zum Anzeigen. `daten` ist die ganze Antwort, zum Beispiel mit `vorhanden` beim Import. */
 export class ApiFehler extends Error {
@@ -70,24 +70,37 @@ export function liveVerbindung(beiNachricht: (n: ServerNachricht) => void, beiSt
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const verbinden = () => {
-    ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?bedienung`);
+    const dieser = (ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?bedienung`));
+    let letzte = 0;
+    let zu = false;
+    const verloren = () => {
+      if (zu) return;
+      zu = true;
+      clearInterval(waechter);
+      dieser.close();
+      beiStatus(false);
+      if (aus) return;
+      timer = setTimeout(verbinden, wartezeit);
+      wartezeit = Math.min(wartezeit * 2, 5000);
+    };
+    // Ein PC ohne Strom meldet sich nicht ab, er schweigt nur noch.
+    const waechter = setInterval(() => {
+      if (letzte && performance.now() - letzte > STILLE) verloren();
+    }, 500);
     ws.addEventListener('open', () => {
       wartezeit = 500;
       beiStatus(true);
     });
     ws.addEventListener('message', (ev) => {
+      if (zu) return;
+      letzte = performance.now();
       try {
         beiNachricht(JSON.parse(String(ev.data)) as ServerNachricht);
       } catch (e) {
         console.error('Unlesbare Nachricht vom Kern', e);
       }
     });
-    ws.addEventListener('close', () => {
-      beiStatus(false);
-      if (aus) return;
-      timer = setTimeout(verbinden, wartezeit);
-      wartezeit = Math.min(wartezeit * 2, 5000);
-    });
+    ws.addEventListener('close', verloren);
   };
   verbinden();
   return () => {

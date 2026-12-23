@@ -6,15 +6,18 @@ import type { Duplex } from 'node:stream';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { berechneWerte, beschreibe, tickt, type SteuerQuelle, type Werte } from './steuerung.ts';
 import { SYMBOLE } from './steuersymbole.ts';
+import { PULS, type Ausweich, type Rolle } from './typen.ts';
 
 const TAKT = 200;
-/** Lebenszeichen, damit das Modul ein gezogenes Netzwerkkabel bemerkt. */
-const PULS = 4000;
+/** Jedes wievielte Lebenszeichen auch eine Antwort verlangt. */
+const PRUEFRUNDE = 16;
 
 export class Steuerleitung {
   private readonly wss = new WebSocketServer({ noServer: true, maxPayload: 1024 });
   private readonly quelle: () => Promise<SteuerQuelle>;
   private readonly programm: string;
+  private readonly rolle: () => { rolle: Rolle; ausweich: Ausweich | null };
+  private rolleText = '';
   private beschreibung = '';
   private werte: Werte = { variablen: {}, an: [] };
   private laeuft = false;
@@ -24,14 +27,17 @@ export class Steuerleitung {
   private readonly lebendig = new WeakSet<WebSocket>();
   private readonly anfragen = new WeakMap<WebSocket, IncomingMessage>();
 
-  constructor(quelle: () => Promise<SteuerQuelle>, programm: string) {
+  /** `rolle`: Sendet dieser PC, und wo ist der andere? Das Modul wechselt damit von selbst zu dem PC, der sendet. */
+  constructor(quelle: () => Promise<SteuerQuelle>, programm: string, rolle: () => { rolle: Rolle; ausweich: Ausweich | null } = () => ({ rolle: 'haupt', ausweich: null })) {
     this.quelle = quelle;
     this.programm = programm;
+    this.rolle = rolle;
     this.wss.on('connection', (ws, req) => {
       this.lebendig.add(ws);
       this.anfragen.set(ws, req);
       ws.on('pong', () => this.lebendig.add(ws));
       ws.on('error', () => ws.terminate());
+      ws.send(this.rolleJson());
       if (this.wss.clients.size > 1 && this.beschreibung) {
         ws.send(this.beschreibung);
         ws.send(JSON.stringify({ art: 'werte', ...this.werte }));
@@ -44,7 +50,7 @@ export class Steuerleitung {
     this.puls = setInterval(() => {
       for (const ws of this.wss.clients) {
         if (ws.readyState === ws.OPEN) ws.send('{"art":"puls"}');
-        if (runde % 4) continue;
+        if (runde % PRUEFRUNDE) continue;
         if (!this.lebendig.has(ws)) ws.terminate();
         else {
           this.lebendig.delete(ws);
@@ -67,6 +73,8 @@ export class Steuerleitung {
   /** Nach jeder Änderung im Kern aufrufen. Mehrere Aufrufe kurz hintereinander werden zusammengefasst. */
   geaendert(): void {
     if (this.wss.clients.size === 0) return;
+    const rolle = this.rolleJson();
+    if (rolle !== this.rolleText) this.sende((this.rolleText = rolle));
     if (this.laeuft) {
       this.nochmal = true;
       return;
@@ -82,6 +90,8 @@ export class Steuerleitung {
         }
       });
   }
+
+  private rolleJson = () => JSON.stringify({ art: 'rolle', ...this.rolle() });
 
   private async gleicheAb(): Promise<void> {
     const q = await this.quelle();

@@ -3,12 +3,13 @@
 
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { AUFLOESUNGEN, MAX_SEITE, MIN_SEITE, STANDARD_AUFLOESUNG, type Adresse, type Aufloesung, type AusgabenStand, type Info, type Produktion, type ProduktionKurz, type TonStand, type UpdateStand, type ZugriffEinstellung } from '../kern/typen.ts';
+import { AUFLOESUNGEN, MAX_SEITE, MIN_SEITE, STANDARD_AUFLOESUNG, type Adresse, type Aufloesung, type AusgabenStand, type Info, type NotfallStand, type Produktion, type ProduktionKurz, type TonStand, type UpdateStand, type ZugriffEinstellung } from '../kern/typen.ts';
 import { Bildschirme, Ndi, Sdi } from './ausgabewege.tsx';
 import { Dialog } from './dialoge.tsx';
 import type { Frage } from './dienste.ts';
 import { aufloesungText, tonText } from './helfer.ts';
 import { Ton } from './maz.tsx';
+import { NotfallSeite, notfallStand } from './notfall.tsx';
 import { updateStand, UpdatesSeite } from './updates.tsx';
 import { aendern, holen } from './verbindung.ts';
 import { MODI, QrCode, ZugriffWahl } from './zugang.tsx';
@@ -22,10 +23,11 @@ const SEITEN = {
   ton: 'Ton',
   geraete: 'Andere Geräte',
   companion: 'Stream Deck',
+  notfall: 'Notfall-PC',
   updates: 'Updates',
 };
 export type Seite = keyof typeof SEITEN;
-const GRUPPEN: { titel?: string; seiten: Seite[] }[] = [{ seiten: ['produktion'] }, { titel: 'Ausgabe', seiten: ['obs', 'bildschirme', 'sdi', 'ndi', 'ton'] }, { titel: 'Bedienung', seiten: ['geraete', 'companion'] }, { titel: 'Programm', seiten: ['updates'] }];
+const GRUPPEN: { titel?: string; seiten: Seite[] }[] = [{ seiten: ['produktion'] }, { titel: 'Ausgabe', seiten: ['obs', 'bildschirme', 'sdi', 'ndi', 'ton'] }, { titel: 'Bedienung', seiten: ['geraete', 'companion'] }, { titel: 'Programm', seiten: ['notfall', 'updates'] }];
 
 function ProduktionFormular({ start, knopf, onFertig, onAbbruch }: { start: { name: string; aufloesung: Aufloesung }; knopf: string; onFertig: (name: string, aufloesung: Aufloesung) => Promise<unknown>; onAbbruch?: () => void }) {
   const [name, setName] = useState(start.name);
@@ -169,6 +171,8 @@ export function ProduktionDialog({
   ausgaben,
   ton,
   updates,
+  notfall,
+  versatz,
   aufSendung,
   fragen,
   onWahl,
@@ -189,6 +193,8 @@ export function ProduktionDialog({
   ton: TonStand;
   /** null auf anderen Geräten und im reinen Server. */
   updates: UpdateStand | null;
+  notfall: NotfallStand | null;
+  versatz: number;
   aufSendung: boolean;
   fragen: (f: Frage) => Promise<boolean>;
   onWahl: (id: string) => Promise<void>;
@@ -200,12 +206,14 @@ export function ProduktionDialog({
   onZu: () => void;
   tu: (fn: () => Promise<unknown>) => Promise<boolean>;
 }) {
-  const [neu, setNeu] = useState(!produktion);
+  const [neu, setNeu] = useState(false);
   const [aendert, setAendert] = useState(false);
   const [zugriff, setZugriff] = useState<ZugriffEinstellung | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const amGrafikPc = !!info?.amGrafikPc;
-  const anlegen = neu || !produktion;
+  // Ein Notfall-PC bekommt seine Produktionen vom Haupt-PC. Einrichten lässt er sich auch ohne eine eigene.
+  const reserve = notfall?.rolle === 'reserve';
+  const anlegen = !reserve && seite !== 'notfall' && (neu || !produktion);
   useEffect(() => {
     if (!anlegen) dialog.current?.showModal();
   }, [anlegen]);
@@ -226,27 +234,28 @@ export function ProduktionDialog({
   const netz = info?.bedienung.slice(1) ?? [];
   // null = dieses Thema gibt es hier nicht, zum Beispiel Bildschirme im reinen Server.
   const stand: Record<Seite, Stand | null> = {
-    produktion: { text: produktion.name },
-    obs: info && { text: 'Adresse für die Browser-Quelle' },
-    bildschirme: ausgaben && bildschirmStand(ausgaben),
+    produktion: produktion && !reserve ? { text: produktion.name } : null,
+    obs: info && produktion && { text: 'Adresse für die Browser-Quelle' },
+    bildschirme: ausgaben && produktion && bildschirmStand(ausgaben),
     sdi: ausgaben && sdiStand(ausgaben),
     ndi: ausgaben && ndiStand(ausgaben),
     ton: ton.fehler ? { text: 'Gerät fehlt', an: true } : { text: tonText(ton) || 'Aus', an: !!tonText(ton) },
-    geraete: netz.length ? { text: zugriff ? `Zugriff: ${MODI.find((m) => m.modus === zugriff.modus)!.name}` : 'Handy, Tablet, zweiter PC' } : null,
+    geraete: netz.length && !reserve ? { text: zugriff ? `Zugriff: ${MODI.find((m) => m.modus === zugriff.modus)!.name}` : 'Handy, Tablet, zweiter PC' } : null,
     companion: info?.companionModul ? { text: 'Modul für Companion' } : null,
+    notfall: notfall && notfallStand(notfall),
     updates: updates && updateStand(updates),
   };
-  const offen: Seite = stand[seite] ? seite : 'produktion';
-  const andere = produktionen.filter((p) => p.id !== produktion.id);
+  const offen: Seite = stand[seite] ? seite : stand.produktion ? 'produktion' : 'notfall';
+  const andere = produktionen.filter((p) => p.id !== produktion?.id);
 
   const inhalt: Record<Seite, () => ComponentChildren> = {
     produktion: () => (
       <>
         {aendert ? (
           <ProduktionFormular
-            key={produktion.id}
+            key={produktion!.id}
             knopf="Speichern"
-            start={{ name: produktion.name, aufloesung: produktion.aufloesung }}
+            start={{ name: produktion!.name, aufloesung: produktion!.aufloesung }}
             onFertig={async (name, aufloesung) => {
               await onAendern(name, aufloesung);
               setAendert(false);
@@ -255,7 +264,7 @@ export function ProduktionDialog({
           />
         ) : (
           <>
-            <p class="leise">Auflösung {aufloesungText(produktion.aufloesung)}</p>
+            <p class="leise">Auflösung {aufloesungText(produktion!.aufloesung)}</p>
             <div class="knopfreihe">
               <button class="knopf" onClick={() => setAendert(true)}>
                 Name und Auflösung ändern
@@ -265,7 +274,7 @@ export function ProduktionDialog({
                   Ordner öffnen
                 </button>
               )}
-              <a class="knopf" title="Zum Sichern oder für einen anderen PC. Dort über „Importieren“ einlesen." href={`/api/produktionen/${encodeURIComponent(produktion.id)}/export`} download>
+              <a class="knopf" title="Zum Sichern oder für einen anderen PC. Dort über „Importieren“ einlesen." href={`/api/produktionen/${encodeURIComponent(produktion!.id)}/export`} download>
                 Als ZIP sichern
               </a>
               <button class="knopf" title="Nach Änderungen an Dateien im Ordner der Produktion" onClick={onNeuEinlesen}>
@@ -308,9 +317,10 @@ export function ProduktionDialog({
             ))}
           </li>
           <li>
-            Breite <b>{produktion.aufloesung.breite}</b> und Höhe <b>{produktion.aufloesung.hoehe}</b> einstellen.
+            Breite <b>{produktion!.aufloesung.breite}</b> und Höhe <b>{produktion!.aufloesung.hoehe}</b> einstellen.
           </li>
         </ol>
+        {notfall?.partner && <p class="leise">Diese Quelle reicht auch für den Notfall-PC. Übernimmt er, wechselt sie von selbst zu ihm.</p>}
         <p class="leise klein">
           Mit <code>?ebene=2</code> am Ende der Adresse kommt nur Ebene 2 an.
         </p>
@@ -321,7 +331,7 @@ export function ProduktionDialog({
         </div>
       </>
     ),
-    bildschirme: () => <Bildschirme bildschirme={ausgaben!.bildschirme} aufloesung={produktion.aufloesung} tu={tu} fragen={fragen} />,
+    bildschirme: () => <Bildschirme bildschirme={ausgaben!.bildschirme} aufloesung={produktion!.aufloesung} tu={tu} fragen={fragen} />,
     sdi: () => <Sdi sdi={ausgaben!.sdi} tu={tu} />,
     ndi: () => <Ndi ndi={ausgaben!.ndi} tu={tu} />,
     ton: () => <Ton ton={ton} tu={tu} />,
@@ -349,6 +359,7 @@ export function ProduktionDialog({
         <p class="leise">Neue Grafiken und Funktionen erscheinen dort danach von selbst.</p>
       </>
     ),
+    notfall: () => <NotfallSeite notfall={notfall!} info={info} versatz={versatz} tu={tu} fragen={fragen} adresse={(name, text) => <AdresseZeile key={text} name={name} url={text} onKopieren={onKopieren} />} />,
     updates: () => <UpdatesSeite updates={updates!} aufSendung={aufSendung} tu={tu} fragen={fragen} />,
   };
 
@@ -373,7 +384,7 @@ export function ProduktionDialog({
       </nav>
       <section class="thema">
         <header>
-          <h2>{offen === 'produktion' ? produktion.name : SEITEN[offen]}</h2>
+          <h2>{offen === 'produktion' ? produktion!.name : SEITEN[offen]}</h2>
           <button class="knopf still" onClick={onZu}>
             Schließen
           </button>

@@ -1,4 +1,5 @@
 import { promises as fs } from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { crc32, deflateRawSync } from 'node:zlib';
@@ -59,3 +60,30 @@ export const BEIGABEN = {
   schrift: path.join(BEISPIELE, 'bauchbinde', 'schrift'),
   video: path.join(WURZEL, 'src', 'beigaben', 'video'),
 };
+
+/** Netzwerkkabel zu einem Port: `ziehe` friert alles ein, so wie ein Stromausfall, ohne dass sich jemand abmeldet. */
+export async function steckeKabel(zu: number) {
+  let steckt = true;
+  const alle = new Set<net.Socket>();
+  const server = net.createServer((a) => {
+    const b = net.connect(zu, '127.0.0.1');
+    for (const [x, y] of [[a, b], [b, a]] as const) {
+      alle.add(x);
+      x.on('error', () => {});
+      x.on('close', () => (alle.delete(x), y.destroy()));
+      // Ein Kabel speichert nichts: Ohne diese Bremse läge ein ganzes Video schon hier und käme auch nach dem Ziehen noch an.
+      x.on('data', (d) => steckt && !y.write(d) && x.pause());
+      y.on('drain', () => x.resume());
+    }
+  });
+  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
+  return {
+    port: (server.address() as net.AddressInfo).port,
+    ziehe: () => (steckt = false),
+    stecke: () => (steckt = true),
+    weg: async () => {
+      for (const s of alle) s.destroy();
+      await new Promise((ok) => server.close(ok));
+    },
+  };
+}

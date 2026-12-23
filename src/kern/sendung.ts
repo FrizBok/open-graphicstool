@@ -67,6 +67,14 @@ export class Sendung {
     this.geaendert();
   }
 
+  /** Übernimmt den Stand eines anderen PCs unverändert. Spätere Einblendungen zählen dahinter weiter. */
+  uebernehme(produktion: string | null, ebenen: EbeneZustand[]): void {
+    this.produktion = produktion;
+    this.ebenen = new Map(ebenen.map((e) => [e.ebene, { ...e, daten: { ...e.daten } }]));
+    this.naechsteInstanz = Math.max(this.naechsteInstanz, ...ebenen.map((e) => e.instanz + 1));
+    this.geaendert();
+  }
+
   /** Blendet eine Vorlage auf einer Ebene ein. Was dort lief, wird ausgeblendet. */
   zeigen(ebene: number, vorlage: string, daten: Felddaten, vorbereitet?: { eintrag: string; standzeit: number | null } | null, maz: MazStand | null = null): EbeneZustand {
     pruefeEbene(ebene);
