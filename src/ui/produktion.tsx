@@ -318,7 +318,7 @@ export function ProduktionDialog({
         {/* Ohne offene Produktion gibt es keine andere Stelle, an der sich eine vorhandene öffnen lässt. */}
         {!produktion && andere.length > 0 && (
           <section class="vorhanden">
-            <h3>Vorhandene Produktionen</h3>
+            <h3 class="gruppe">Vorhandene Produktionen</h3>
             {liste}
           </section>
         )}
@@ -384,7 +384,7 @@ export function ProduktionDialog({
         )}
         <section>
           <header>
-            <h3>Andere Produktionen</h3>
+            <h3 class="gruppe">Andere Produktionen</h3>
             <button class="knopf" onClick={() => setNeu(true)}>
               Neue Produktion
             </button>
