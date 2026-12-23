@@ -40,7 +40,8 @@ export class Tonregie {
 
   setze(ton: TonWunsch): void {
     const neu = JSON.stringify(ton.geraet) !== JSON.stringify(this.#ton.geraet);
-    this.#ton = ton;
+    // Dasselbe Gerät bleibt dasselbe Objekt, daran erkennt eine laufende Suche, ob sie noch gilt.
+    this.#ton = neu ? ton : { ...ton, geraet: this.#ton.geraet };
     if (this.#seite === 'geraet' && neu) void this.#sucheGeraet();
     else this.#alle();
   }

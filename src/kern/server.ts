@@ -28,6 +28,7 @@ import { BILD_ARTEN, MAX_PEGEL, NDI_RATEN, SDI_ARTEN, SDI_FORMATE } from './type
 import type { Adresse, EbeneAusgabe, EbeneZustand, Eintrag, Feld, Felddaten, Feldtyp, Feldwert, Info, Liste, MazStand, Produktion, ProduktionKurz, ServerNachricht, TonStand, TonWunsch, Uhrwert, Zugang, ZustandNachricht } from './typen.ts';
 import { leseTabelle } from './tabelle.ts';
 import { behalteUhren, normalisiereUhr, schalteUhr, stelleUhren } from './uhr.ts';
+import { Updates, type UpdateProgramm } from './updates.ts';
 import { bereinigeDaten, normalisiereWert } from './vorlage.ts';
 import { fremdeHerkunft, GRUENDE, istLokal, Zugriff } from './zugriff.ts';
 
@@ -53,6 +54,8 @@ export interface KernOptionen {
   beispielProduktion?: boolean;
   /** Ausgabe auf Bildschirme, NDI und SDI. Nur im Programm vorhanden, nicht im reinen Server. */
   ausgaben?: AusgabeDienst;
+  /** Neue Versionen installieren. Nur im installierten Programm vorhanden. */
+  updates?: UpdateProgramm;
   /** Öffnet einen Ordner im Explorer oder Finder. Nur im Programm vorhanden, nicht im reinen Server. */
   ordnerOeffnen?: (pfad: string) => void;
   port: number;
@@ -236,6 +239,25 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
     const text = JSON.stringify({ art: 'ausgaben', ...opt.ausgaben.stand() } satisfies ServerNachricht);
     for (const ws of an) if (ws.readyState === ws.OPEN) ws.send(text);
   }
+  const updates = opt.updates
+    ? new Updates({
+        programm: opt.updates,
+        version: opt.version,
+        aufSendung: () => sendung.stand().ebenen.length > 0,
+        speichere: (wert) => merkeEinstellung('updates', wert),
+        geaendert: () => sendeUpdates(),
+      })
+    : null;
+  /** Updates gehen nur den Grafik-PC selbst etwas an. */
+  function sendeUpdates(an: Iterable<WebSocket> = bedienplaetze.keys()): void {
+    if (!updates) return;
+    const text = JSON.stringify({ art: 'updates', ...updates.stand() } satisfies ServerNachricht);
+    for (const ws of an) if (ws.readyState === ws.OPEN && istLokal(bedienplaetze.get(ws)!)) ws.send(text);
+  }
+  if (updates) {
+    await updates.bereite(einstellungen.updates);
+    sendung.beobachten(() => updates.sendungGeaendert());
+  }
   sendung.beobachten(verteileZustand);
   sendung.beobachten(planeWecker);
 
@@ -339,7 +361,10 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
       }
     });
     ws.send(JSON.stringify(bedienplaetze.has(ws) ? zustand() : fuerAusgabe(zustand())));
-    if (bedienplaetze.has(ws)) sendeAusgaben([ws]);
+    if (bedienplaetze.has(ws)) {
+      sendeAusgaben([ws]);
+      sendeUpdates([ws]);
+    }
   });
   /** Das Fenster für das Tongerät sagt, ob es dort wirklich spielen kann. */
   let tonFenster: WebSocket | null = null;
@@ -677,6 +702,16 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
         steuerleitung.trenne((anfrage) => !!zugriff.pruefe(anfrage).grund);
         return sendeJson(res, 200, zugriff.einstellung());
       }
+    }
+
+    if (bereich === 'updates' && updates && !b) {
+      if (!istLokal(req)) throw new HttpFehler(403, 'Updates installierst du nur am Grafik-PC selbst.');
+      if (methode === 'PUT' && !a) await updates.setze(await leseKoerper(req));
+      else if (methode === 'POST' && a === 'suchen') await updates.suche();
+      else if (methode === 'POST' && a === 'installieren') await updates.ladeUndInstalliere();
+      else if (methode === 'POST' && a === 'datei') await updates.ausDatei(params.get('name') ?? '', req);
+      else if (methode !== 'GET' || a) throw new HttpFehler(404, 'Diese Adresse gibt es nicht.');
+      return sendeJson(res, 200, updates.stand());
     }
 
     if (bereich === 'ausgaben' && opt.ausgaben) {
@@ -1060,6 +1095,7 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
   });
   if (produktion) opt.ausgaben?.setzeAufloesung((produktion as Produktion).aufloesung);
   opt.ausgaben?.setzeTon(ton.geraet !== null);
+  updates?.starte();
 
   return {
     port,
@@ -1070,6 +1106,7 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
       beobachtenBeenden();
       clearInterval(herzschlag);
       clearTimeout(wecker);
+      updates?.stoppe();
       for (const ws of wss.clients) ws.terminate();
       wss.close();
       steuerleitung.stoppen();

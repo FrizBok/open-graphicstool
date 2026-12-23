@@ -1,6 +1,7 @@
 # Tests auf Windows, macOS und Linux bei jedem Push und Pull Request.
 # Danach entstehen die Programmdateien: Windows bei jedem Lauf, macOS auf main und bei manuellem Start
-# (macOS-Minuten zählen bei privaten Repositories zehnfach).
+# (macOS-Minuten zählen bei privaten Repositories zehnfach). Steht auf main eine neue Versionsnummer in package.json, wird daraus
+# von selbst eine Version unter „Releases“. Dort finden installierte Programme ihre Updates.
 name: Tests und Programmdateien
 
 on:
@@ -8,6 +9,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      nur_mac_probe:
+        description: Nur das Update am Mac durchspielen, ohne die Tests
+        type: boolean
+        default: false
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -16,13 +22,14 @@ concurrency:
 jobs:
   test:
     name: Tests (${{ matrix.os }})
+    if: ${{ !inputs.nur_mac_probe }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    steps:
+        os: [ubuntu-latest, windows-latest]
+    steps: &tests
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -48,6 +55,15 @@ jobs:
         if: runner.os == 'Linux'
         run: xvfb-run -a npm run test:electron
 
+  # Macs mit Apple-Chip sind bei GitHub manchmal ausgebucht, der Auftrag bricht dann nach 15 Minuten ab („not acquired by Runner“).
+  # Deshalb ein eigener Auftrag, der die Programmdateien nicht aufhält. Die Intel-Macs sind für die Videotests zu langsam.
+  test-mac:
+    name: Tests (macos-latest)
+    if: ${{ !inputs.nur_mac_probe }}
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps: *tests
+
   windows:
     name: Programmdateien Windows
     needs: test
@@ -69,12 +85,19 @@ jobs:
           path: release/*.exe
           if-no-files-found: error
           retention-days: 30
+      - name: Zweite Version für die Update-Probe
+        run: npx electron-builder --win --publish never "-c.compression=store" "-c.extraMetadata.version=99.0.0" "-c.directories.output=release-probe"
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Update von dieser Version auf die nächste
+        timeout-minutes: 10
+        run: node scripts/update-probe.mjs
 
   macos:
     name: Programmdateien macOS
     needs: test
     if: github.event_name != 'pull_request'
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -94,3 +117,49 @@ jobs:
           path: release/*.dmg
           if-no-files-found: error
           retention-days: 30
+
+  mac-probe:
+    name: Update am Mac
+    if: ${{ inputs.nur_mac_probe }}
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Zwei Versionen bauen
+        run: |
+          npm run build
+          npx electron-builder --mac dmg --arm64 --publish never -c.compression=store
+          npx electron-builder --mac dmg --arm64 --publish never -c.compression=store -c.extraMetadata.version=99.0.0 -c.directories.output=release-probe
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Update von dieser Version auf die nächste
+        timeout-minutes: 8
+        run: node scripts/update-probe.mjs
+
+  version:
+    name: Neue Version veröffentlichen
+    needs: [test, test-mac, windows, macos]
+    # Fehlgeschlagene Tests am Mac halten die Version auf, ein fehlender Mac nicht.
+    if: >-
+      always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.test.result == 'success'
+      && needs.windows.result == 'success' && needs.macos.result == 'success' && needs.test-mac.result != 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          path: dateien
+      - run: bash scripts/version-veroeffentlichen.sh dateien

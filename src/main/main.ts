@@ -5,10 +5,13 @@ import path from 'node:path';
 import { starteKern, type Kern } from '../kern/server.ts';
 import { beigabenIn, STANDARD_PORT, standardOrdner } from '../kern/orte.ts';
 import { Ausgaben } from './ausgaben.ts';
+import { updateProgramm } from './update.ts';
 
 let kern: Kern | null = null;
 let fenster: BrowserWindow | null = null;
 let beendenBestaetigt = false;
+/** Letzter Schritt vor dem Ende, zum Beispiel der Start der neuen Version. */
+let nachDemEnde: (() => Promise<void>) | undefined;
 const ausgaben = new Ausgaben(() => fenster);
 
 // Windows meldet verdeckte Fenster, und Chromium hört dann auf zu zeichnen. Die Ausgabe darf nie einfrieren.
@@ -63,6 +66,11 @@ async function starten(): Promise<void> {
       beispielProduktion: true,
       einstellungenDatei: path.join(process.env.GRAFIKTOOL_DATEN ?? app.getPath('userData'), 'einstellungen.json'),
       ausgaben,
+      updates: updateProgramm((danach) => {
+        beendenBestaetigt = true;
+        nachDemEnde = danach;
+        app.quit();
+      }),
       ordnerOeffnen: (p) => void shell.openPath(p),
       port,
       host: '0.0.0.0',
@@ -200,5 +208,10 @@ app.on('will-quit', (ev) => {
   const k = kern;
   kern = null;
   // NDI und SDI zuerst: Ihre Threads müssen die Bibliothek verlassen haben, bevor das Programm endet.
-  void ausgaben.stoppe().finally(() => k.stoppen().finally(() => app.exit(0)));
+  void ausgaben
+    .stoppe()
+    .finally(() => k.stoppen())
+    .finally(() => nachDemEnde?.())
+    .catch((e: unknown) => console.error('Beim Beenden:', e))
+    .finally(() => app.exit(0));
 });

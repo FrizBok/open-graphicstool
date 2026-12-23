@@ -249,8 +249,15 @@ test('SDI: Der Ton einer MAZ kommt lückenlos und gleichzeitig mit dem Bild auf 
     await bis(() => lies(protokoll).at(-1)!.zeit > ab + 12, 20000);
     const stuecke = toene().filter((s) => s.ton >= ab);
     const bilder = lies(protokoll).filter((z) => z.zeit >= ab);
-    // Jedes Stück schließt genau an das vorige an.
-    for (const [i, s] of stuecke.slice(1).entries()) assert.ok(Math.abs(stuecke[i]!.ton + stuecke[i]!.anzahl / 48000 - s.ton) < 1e-5, `Lücke bei ${s.ton}`);
+    // Jedes Stück schließt genau an das vorige an. Hängt der Testrechner länger als der Vorlauf, steigt die Ausgabe bei der Uhr der
+    // Karte wieder ein (siehe „hängt der ganze PC kurz“). Dann springen Bild und Ton zusammen. Springt nur der Ton, ist es ein Fehler.
+    const spruenge = bilder.slice(1).flatMap((b, i) => (Math.abs(b.zeit - bilder[i]!.zeit - 0.02) > 0.001 ? [b.zeit] : []));
+    for (const [i, s] of stuecke.slice(1).entries()) {
+      const luecke = Math.abs(stuecke[i]!.ton + stuecke[i]!.anzahl / 48000 - s.ton) >= 1e-5;
+      assert.ok(!luecke || spruenge.some((z) => Math.abs(z - s.ton) < 1e-3), `Lücke nur im Ton bei ${s.ton}`);
+    }
+    ctx.diagnostic(`Hänger des Testrechners: ${spruenge.length}${spruenge.length ? ` bei ${spruenge.join(', ')}` : ''}`);
+    assert.ok(spruenge.length <= 2, `${spruenge.length} Sprünge in 12 Sekunden`);
     ws.close();
     const meter = [0, 1].map((i) => Math.max(...pegel.map((w) => w[i]!)));
     assert.ok(Math.abs(meter[0]! - 0.5) < 0.05 && Math.abs(meter[1]! - 0.25) < 0.03, `Tonmeter: ${meter.join(' und ')}`);

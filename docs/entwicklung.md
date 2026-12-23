@@ -20,15 +20,15 @@ Für die Ende-zu-Ende-Tests braucht Playwright einmal `npx playwright install ch
 
 Der reine Server lässt sich mit eigenem Ordner starten: `node dist/server.cjs --produktionen ./Produktionen --port 8090 --beispiel-produktion`.
 
-Das Programm selbst nimmt für Tests Umgebungsvariablen: `GRAFIKTOOL_DATEN` (Ordner statt Dokumente), `GRAFIKTOOL_PORT` (`0` = freier Port), `GRAFIKTOOL_NDI` (Pfad zur NDI-Bibliothek) und `GRAFIKTOOL_DECKLINK` (eine Bibliothek statt des Blackmagic-Treibers). Der NDI-Test empfängt das Bild wieder und läuft nur, wo eine NDI-Bibliothek vorhanden ist, also nicht in der CI. `test/electron/windows.test.ts` spielt am echten Windows-Schreibtisch Alt+Tab, Win+D und andere Störungen durch.
+Das Programm selbst nimmt für Tests Umgebungsvariablen: `GRAFIKTOOL_DATEN` (Ordner statt Dokumente), `GRAFIKTOOL_PORT` (`0` = freier Port), `GRAFIKTOOL_NDI` (Pfad zur NDI-Bibliothek), `GRAFIKTOOL_UPDATES` (Adresse eines nachgebauten GitHub) und `GRAFIKTOOL_DECKLINK` (eine Bibliothek statt des Blackmagic-Treibers). Der NDI-Test empfängt das Bild wieder und läuft nur, wo eine NDI-Bibliothek vorhanden ist, also nicht in der CI. `test/electron/windows.test.ts` spielt am echten Windows-Schreibtisch Alt+Tab, Win+D und andere Störungen durch.
 
 ## Aufbau
 
 | Ordner | Inhalt |
 |---|---|
-| `src/kern/` | Der Kern, reines Node ohne Electron: Produktionen und Vorlagen auf der Festplatte (`produktionen.ts`), Prüfung von `vorlage.json` (`vorlage.ts`), Zustand der Ebenen (`sendung.ts`), vorbereitete Grafiken (`ablauf.ts`), Countdown (`uhr.ts`), MAZen (`maz.ts`, `videodatei.ts`), Listen (`listen.ts`), Tabellen (`tabelle.ts`), Hochladen und ZIP-Import (`import.ts`, `zip.ts`), Webserver und Live-Verbindung (`server.ts`), Fernsteuerung für Companion (`steuerung.ts`, `steuerleitung.ts`) |
+| `src/kern/` | Der Kern, reines Node ohne Electron: Produktionen und Vorlagen auf der Festplatte (`produktionen.ts`), Prüfung von `vorlage.json` (`vorlage.ts`), Zustand der Ebenen (`sendung.ts`), vorbereitete Grafiken (`ablauf.ts`), Countdown (`uhr.ts`), MAZen (`maz.ts`, `videodatei.ts`), Listen (`listen.ts`), Tabellen (`tabelle.ts`), Hochladen und ZIP-Import (`import.ts`, `zip.ts`), Webserver und Live-Verbindung (`server.ts`), Fernsteuerung für Companion (`steuerung.ts`, `steuerleitung.ts`), Updates (`updates.ts`) |
 | `companion-modul/` | Modul für Bitfocus Companion, siehe [companion.md](companion.md) |
-| `src/main/` | Electron-Hauptprozess: startet den Kern auf Port 8090 und öffnet die Bedienoberfläche als Fenster. Dazu die Ausgabewege (`ausgaben.ts`): Bildschirme (`bildschirme.ts`, `bildschirm-wahl.ts`), NDI (`ndi/`), SDI (`sdi/`) und Ton (`ton.ts`). `unsichtbar.ts` ist das Fenster, aus dem NDI und SDI ihre Bilder bekommen |
+| `src/main/` | Electron-Hauptprozess: startet den Kern auf Port 8090 und öffnet die Bedienoberfläche als Fenster. Dazu die Ausgabewege (`ausgaben.ts`): Bildschirme (`bildschirme.ts`, `bildschirm-wahl.ts`), NDI (`ndi/`), SDI (`sdi/`) und Ton (`ton.ts`). `update.ts` installiert neue Versionen. `unsichtbar.ts` ist das Fenster, aus dem NDI und SDI ihre Bilder bekommen |
 | `src/ui/` | Bedienoberfläche (Preact, TypeScript) |
 | `src/ausgabe/` | Ausgabeseite für OBS und vMix, dazu die Seite einer MAZ (`maz.html`, `maz.ts`) und die Regel für den Ton (`ton.ts`) |
 | `src/start-server.ts` | Kern ohne Programmfenster |
@@ -86,6 +86,17 @@ Das Programm selbst nimmt für Tests Umgebungsvariablen: `GRAFIKTOOL_DATEN` (Ord
   - Die Tests benutzen eine nachgebaute Karte (`test/electron/decklink/`). Sie wird mit `g++` gebaut, das auf den GitHub-Rechnern vorhanden ist. Unter Windows geht das mit MinGW. Mit einer echten Karte muss jede Änderung hier von Hand geprüft werden.
 - Die NDI-Runtime liegt nicht bei. Die Lizenz verlangt den Markenhinweis und den Link auf ndi.video dort, wo NDI eingestellt wird.
 
+## Updates und neue Versionen
+
+- **Eine Version veröffentlichen:** In jedem Pull Request, der als Update ankommen soll, `version` in `package.json` und `package-lock.json` erhöhen. Nach dem Zusammenführen legt die CI daraus eine Version unter „Releases“ an (`scripts/version-veroeffentlichen.sh`), mit den Titeln der Pull Requests als Neuerungen. Gibt es die Nummer schon, passiert nichts.
+- `src/kern/updates.ts` sucht über die GitHub-API, lädt, vergleicht die SHA-256-Summe aus der API und sperrt alles, solange etwas auf Sendung ist. `src/main/update.ts` installiert. Adressen: `GET` und `PUT /api/updates` (`automatisch`), `POST /api/updates/suchen`, `…/installieren`, `…/datei?name=…`, alle nur am Grafik-PC. Der Stand kommt als Nachricht `updates`, auch nur dorthin.
+- Die Suche läuft ohne Anmeldung und braucht deshalb ein öffentliches Repo. Welches, steht nur in `UPDATE_REPO` in `src/kern/updates.ts`. GitHub erlaubt ohne Anmeldung 60 Anfragen pro Stunde und Internetanschluss. Scheitert die Suche von selbst, bleibt sie still, den Grund zeigt erst „Jetzt suchen“.
+- **Ohne Signatur:** Dateien, die das Programm selbst lädt, haben keine Internet-Markierung, deshalb warnen SmartScreen und Gatekeeper beim Update nicht. `electron-updater` und Squirrel gehen am Mac nur mit Signatur. Dort tauscht ein kleines Shell-Skript das Programm nach dem Beenden aus. Unter Windows läuft der NSIS-Installer still mit denselben Angaben wie bei `electron-updater`.
+- Vor dem Installieren merkt sich der Kern die Versionsnummer (`versuch`). Läuft nach dem nächsten Start noch die alte, sagt er das.
+- Die Dateinamen (`artifactName` in `package.json`) gehören zur Schnittstelle: Ältere Programme suchen danach. Nicht umbenennen.
+- `scripts/update-probe.mjs` spielt in der CI ein echtes Update durch: unter Windows bei jedem Lauf, für den Installer und die Fassung ohne Installation, am Mac nur bei manuellem Start mit `nur_mac_probe`.
+- **Lizenzen:** `npm run build` schreibt die Lizenztexte aller eingebundenen Bibliotheken nach `lizenzen.txt` (`scripts/lizenzen.mjs`) und bricht ab, wenn einer fehlt. Zu sehen sind sie unten auf der Seite „Updates“.
+
 ## Vorlagen holen
 
 - `src/kern/vorlagentext.ts` zerlegt eine Vorlage, die als ein Text kommt, `import.ts` legt sie an. `bauanleitung.ts` macht aus `docs/vorlagenformat.md` den Text zum Kopieren und die `CLAUDE.md` im Ordner der Produktionen. Ändert sich das Format, reicht die eine Datei.
@@ -103,7 +114,7 @@ Das Programm selbst nimmt für Tests Umgebungsvariablen: `GRAFIKTOOL_DATEN` (Ord
 | `vorlagen.tsx` | Bereich „Vorlagen“ und der Dialog „Mit Claude erstellen“ |
 | `einrichten.tsx`, `seite.ts` | eigene HTML-Seite: Fundstellen suchen, Felder wählen, Befehle anhängen |
 | `video.tsx`, `buehne.tsx` | Video-Vorlage: Dateien verteilen, Texte im Bild verschieben |
-| `produktion.tsx` | Dialog „Produktion und Ausgabe“: links die Themen mit ihrem Stand, rechts nur das gewählte. Neue Ausgabewege bekommen eine eigene Seite. `ausgabewege.tsx` enthält Bildschirme, SDI und NDI, `zugang.tsx` den Zugriff anderer Geräte |
+| `produktion.tsx` | Dialog „Produktion und Ausgabe“: links die Themen mit ihrem Stand, rechts nur das gewählte. Neue Ausgabewege bekommen eine eigene Seite. `ausgabewege.tsx` enthält Bildschirme, SDI und NDI, `zugang.tsx` den Zugriff anderer Geräte, `updates.tsx` die Updates |
 | `felder.tsx` | Eingabefelder für den Inhalt einer Grafik |
 | `vorschau.tsx` | Vorschaubild: lädt die echte Vorlage in einen kleinen `iframe`, füllt sie mit `update()` und stellt sie mit `sofort()` hin. Nur sichtbare Bilder sind geladen. Kleine Grafiken werden vergrößert gezeigt. |
 | `helfer.ts` | Titel und Einordnung der Grafiken, ohne DOM |
@@ -122,6 +133,6 @@ Eingaben unter „Vorbereiten“ speichert die Oberfläche nach einer kurzen Pau
 
 ## Grundsätze
 
-- Nichts aus dem Internet: keine CDN-Bibliotheken, keine Web-Schriften. Electron mit abgeschalteter Rechtschreibprüfung, weil sie Wörterbücher nachladen würde.
+- Nichts aus dem Internet: keine CDN-Bibliotheken, keine Web-Schriften. Einzige Ausnahme ist die Suche nach Updates, sie lässt sich abschalten. Electron mit abgeschalteter Rechtschreibprüfung, weil sie Wörterbücher nachladen würde.
 - Bewegung in Vorlagen nur mit `transform`, nicht mit den CSS-Eigenschaften `translate`, `rotate`, `scale`. Kein `color-mix()` in Vorlagen (ältere OBS-Browser).
 - Oberfläche und Meldungen auf Deutsch, in Sätzen, die man an Claude zurückgeben kann.
