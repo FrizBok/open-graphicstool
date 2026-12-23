@@ -72,6 +72,11 @@ async function starten(): Promise<void> {
         app.quit();
       }),
       ordnerOeffnen: (p) => void shell.openPath(p),
+      ordnerWaehlen: async (start) => {
+        const o: Electron.OpenDialogOptions = { title: 'Speicherort wählen', buttonLabel: 'Hier speichern', defaultPath: start, properties: ['openDirectory', 'createDirectory'] };
+        const r = await (fenster ? dialog.showOpenDialog(fenster, o) : dialog.showOpenDialog(o));
+        return r.canceled ? null : (r.filePaths[0] ?? null);
+      },
       papierkorb: (p) => shell.trashItem(p),
       port,
       host: '0.0.0.0',

@@ -84,6 +84,13 @@ export class Verlauf {
     return liste.filter((s) => !passt(s));
   }
 
+  /** Die Produktion liegt jetzt woanders. Aufgehobene Vorlagen blieben auf dem alten Laufwerk und passen nicht mehr. */
+  vergissVorlagen(produktion: string): void {
+    const passt = (s: Schritt) => s.produktion === produktion && s.art === 'vorlagen';
+    this.#zurueck = this.#vergiss(this.#zurueck, passt);
+    this.#vor = this.#vergiss(this.#vor, passt);
+  }
+
   merke(s: NeuerSchritt): void {
     if (s.art !== 'vorlagen' && gleich(s.alt, s.neu)) return;
     this.#vor = this.#vergiss(this.#vor, (x) => x.platz === s.platz);

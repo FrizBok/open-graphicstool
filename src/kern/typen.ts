@@ -171,6 +171,18 @@ export interface ProduktionKurz {
   /** Liegt im Archiv: nur noch dort zu sehen, die Dateien bleiben unverändert. */
   archiviert: boolean;
   fehler: string[];
+  /** Ordner, in dem sie liegt, wenn das nicht der Standardordner ist. */
+  ordner?: string;
+  /** Ihr Ordner ist gerade nicht erreichbar, zum Beispiel weil ein Laufwerk nicht angeschlossen ist. */
+  fehlt?: true;
+}
+
+/** Wo neue Produktionen entstehen. */
+export interface SpeicherortStand {
+  standard: string;
+  erreichbar: boolean;
+  /** false, wenn der Ordner geändert wurde. */
+  urspruenglich: boolean;
 }
 
 /** Eine vorbereitete Grafik: Vorlage mit fertig ausgefüllten Feldern. */
@@ -445,6 +457,8 @@ export interface Info {
   ausgabe: Adresse[];
   /** true, wenn das Programm Ordner im Explorer oder Finder öffnen kann. */
   ordnerOeffnen: boolean;
+  /** true, wenn das Programm nach einem Ordner fragen kann. */
+  ordnerWaehlen: boolean;
   /** true, wenn gelöschte Produktionen in den Papierkorb kommen. Sonst sind sie sofort weg. */
   papierkorb: boolean;
   /** true, wenn die Bedienoberfläche auf dem Grafik-PC selbst läuft und nicht auf einem anderen Gerät. */

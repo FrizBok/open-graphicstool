@@ -56,7 +56,12 @@ type VonReserve = { art: 'hallo'; port: number; wer: Vorstellung } | { art: 'zei
 export interface NotfallUmfeld {
   version: string;
   name: string;
+  /** Der ursprüngliche Ordner der Produktionen, daneben liegen die Sicherungen. */
   ordner: string;
+  /** Ordner einer einzelnen Produktion. */
+  wo(produktion: string): string;
+  /** Die Kopie einer gelöschten Produktion ist weg. */
+  weggeraeumt(produktion: string): Promise<void>;
   port(): number;
   /** Adressen dieses PCs im Netzwerk, ohne Port. */
   adressen(): string[];
@@ -507,6 +512,8 @@ export class Notfall {
     this.#gemeldet = null;
     const kopie = new Kopie(this.#u.ordner, this.#quelle(p), {
       wandleAblauf: (inhalt) => verschiebeAblauf(inhalt, -(this.#versatz ?? 0)),
+      wo: (id) => this.#u.wo(id),
+      weggeraeumt: (id) => this.#u.weggeraeumt(id),
       fertig: (id) => this.#u.dateienDa(id),
       geaendert: () => this.#kopie === kopie && this.#meldeKopie(),
     });

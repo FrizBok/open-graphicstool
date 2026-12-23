@@ -68,6 +68,7 @@ async function existiert(p: string): Promise<boolean> {
 const PRODUKTIONS_TEILE = [VORLAGEN_ORDNER, MEDIEN_ORDNER, LISTEN_ORDNER];
 
 async function importiereProduktion(produktionen: Produktionen, dateien: ZipDatei[], wurzel: string, dateiname: string): Promise<{ id: string; name: string }> {
+  await produktionen.bereitstellen();
   const vorlaeufig = path.join(produktionen.ordner, `.import-${randomUUID()}`);
   try {
     await entpackeNach(vorlaeufig, dateien, wurzel, (rel) => rel === PRODUKTION_DATEI || rel === ABLAUF_DATEI || PRODUKTIONS_TEILE.some((t) => rel.startsWith(t + '/')));
@@ -84,9 +85,7 @@ async function importiereProduktion(produktionen: Produktionen, dateien: ZipDate
     const namen = new Set((await produktionen.liste()).map((p) => p.name));
     let name = grundname;
     for (let i = 2; namen.has(name); i++) name = `${grundname} (${i})`;
-    const basis = ordnerName(name);
-    let id = basis;
-    for (let i = 2; await existiert(path.join(produktionen.ordner, id)); i++) id = `${basis}-${i}`;
+    const id = await produktionen.freieKennung(name);
 
     await fs.writeFile(datei, JSON.stringify({ ...inhalt, name }, null, 2) + '\n');
     await verschiebe(vorlaeufig, path.join(produktionen.ordner, id), ORDNER_GEDULD);
@@ -102,7 +101,7 @@ async function importiereProduktion(produktionen: Produktionen, dateien: ZipDate
  */
 async function tauscheEin<T extends { id: string }>(produktionen: Produktionen, produktion: string, ziele: T[], fuelle: (z: T, ordner: string) => Promise<unknown>, ablage?: string): Promise<void> {
   const ordner = produktionen.pfad(produktion, VORLAGEN_ORDNER);
-  const vorlaeufig = path.join(produktionen.ordner, `.import-${randomUUID()}`);
+  const vorlaeufig = produktionen.neben(produktion, `.import-${randomUUID()}`);
   const alte = ablage ?? path.join(vorlaeufig, 'alt');
   try {
     for (const z of ziele) await fuelle(z, path.join(vorlaeufig, 'neu', z.id));
@@ -297,7 +296,7 @@ async function importiereSeite(produktionen: Produktionen, produktion: string, d
   await fs.mkdir(ordner, { recursive: true });
   const wurzel = elternOrdner(seite.pfad);
   const id = await freieKennung(ordner, wurzel.split('/').at(-1) || name);
-  const vorlaeufig = path.join(produktionen.ordner, `.import-${randomUUID()}`);
+  const vorlaeufig = produktionen.neben(produktion, `.import-${randomUUID()}`);
   try {
     await entpackeNach(vorlaeufig, dateien, wurzel, () => true);
     const alt = path.join(vorlaeufig, seite.pfad.split('/').at(-1)!);
@@ -342,7 +341,7 @@ export async function loescheVorlage(produktionen: Produktionen, produktion: str
     return verschiebe(ordner, path.join(ablage, id), ORDNER_GEDULD);
   }
   // Erst beiseite, dann löschen: Hält Windows eine Datei fest, bleibt keine halbe Vorlage übrig.
-  const beiseite = path.join(produktionen.ordner, `.geloescht-${randomUUID()}`);
+  const beiseite = produktionen.neben(produktion, `.geloescht-${randomUUID()}`);
   await verschiebe(ordner, beiseite, ORDNER_GEDULD);
   await weg(beiseite);
 }

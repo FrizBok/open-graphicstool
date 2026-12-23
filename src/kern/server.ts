@@ -23,7 +23,7 @@ import type { FernDatei } from './kopie.ts';
 import { Notfall, type SendeStand } from './notfall.ts';
 import { alleVorlagen, istSchleife, MAZ_ID, MAZ_VORLAGE, mazEnde, neueMaz, schalteMaz, VORLAUF, vorlageVon as vorlageAus } from './maz.ts';
 import { naechsterSpot, spotsVon, stelleSpot } from './spots.ts';
-import { MEDIEN_ORDNER, Produktionen, VORLAGE_HTML, VORLAGEN_ORDNER, schreibeSicher } from './produktionen.ts';
+import { ABLAGE, MEDIEN_ORDNER, Produktionen, VORLAGE_HTML, VORLAGEN_ORDNER, schreibeSicher } from './produktionen.ts';
 import { Sendung, pruefeEbene } from './sendung.ts';
 import { sendeDatei, sichererPfad } from './statisch.ts';
 import { Steuerleitung } from './steuerleitung.ts';
@@ -69,6 +69,8 @@ export interface KernOptionen {
   updates?: UpdateProgramm;
   /** Öffnet einen Ordner im Explorer oder Finder. Nur im Programm vorhanden, nicht im reinen Server. */
   ordnerOeffnen?: (pfad: string) => void;
+  /** Fragt am Grafik-PC nach einem Ordner, null = abgebrochen. Nur im Programm vorhanden. */
+  ordnerWaehlen?: (start: string) => Promise<string | null>;
   /** Legt einen Ordner in den Papierkorb. Nur im Programm vorhanden, der reine Server löscht endgültig. */
   papierkorb?: (pfad: string) => Promise<void>;
   port: number;
@@ -93,7 +95,7 @@ export interface Kern {
 }
 
 /** Was sich auch auf einem Notfall-PC einstellen lässt: alles, was zu diesem einen PC gehört. */
-const AM_NOTFALL_PC = new Set(['ausgaben', 'ton', 'ordner-oeffnen', 'steuerung', 'tabelle']);
+const AM_NOTFALL_PC = new Set(['speicherort', 'ausgaben', 'ton', 'ordner-oeffnen', 'steuerung', 'tabelle']);
 
 const MAX_ANFRAGE = 1024 * 1024;
 const MAX_BILD = 100 * 1024 * 1024;
@@ -149,6 +151,9 @@ export function netzwerkAdressen(): { name: string; ip: string }[] {
   return liste;
 }
 
+/** So oft sieht der Kern nach, ob ein fehlendes Laufwerk wieder da ist. */
+const NACHSEHEN = 5000;
+
 const PEGEL_WEGE = ['obs', 'geraet', 'ndi', 'sdi'] as const;
 
 /** Aus den Einstellungen oder einer Anfrage. Ohne Angabe spielt der Ton dort, wo OBS oder vMix das Bild abholt. */
@@ -168,12 +173,6 @@ async function leseEinstellungen(datei: string | undefined): Promise<Record<stri
   }
 }
 
-/** Was für „Rückgängig“ aufgehoben ist, gilt nur, solange das Programm läuft. */
-const ABLAGE = '.rueckgaengig-';
-async function raeumeAblagen(ordner: string): Promise<void> {
-  for (const name of await fs.readdir(ordner).catch(() => [])) if (name.startsWith(ABLAGE)) await fs.rm(path.join(ordner, name), { recursive: true, force: true }).catch(() => {});
-}
-
 /** Wie ein Schritt heißt und wessen er ist. `platz` null = nicht merken, zum Beispiel bei Befehlen aus Companion. */
 interface Merkzettel {
   platz: string | null;
@@ -182,9 +181,6 @@ interface Merkzettel {
 }
 
 export async function starteKern(opt: KernOptionen): Promise<Kern> {
-  const produktionen = new Produktionen(opt.produktionenOrdner);
-  await produktionen.bereitstellen();
-  await raeumeAblagen(opt.produktionenOrdner);
   const sendung = new Sendung();
   let produktion: Produktion | null = null;
   let ablaufPosition: string | null = null;
@@ -212,6 +208,14 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
     await schreibt;
   }
 
+  const produktionen = new Produktionen(opt.produktionenOrdner, einstellungen.speicherort, (orte) => merkeEinstellung('speicherort', orte));
+  await produktionen.bereitstellen().catch((e: unknown) => {
+    // Fehlt nur das gewählte Laufwerk, läuft das Programm trotzdem. Die Oberfläche sagt es.
+    if (!(e instanceof EingabeFehler)) throw e;
+    console.warn(e.message);
+  });
+  await produktionen.raeumeAuf();
+
   const vorlageVon = (id: string) => vorlageAus(produktion, id);
 
   const ton: TonStand = { ...leseTon(einstellungen.ton), fehler: '' };
@@ -227,7 +231,9 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
     {
       version: opt.version,
       name: opt.pcName ?? os.hostname(),
-      ordner: produktionen.ordner,
+      ordner: path.resolve(opt.produktionenOrdner),
+      wo: (id) => produktionen.pfad(id),
+      weggeraeumt: (id) => produktionen.vergiss(id),
       port: () => port,
       adressen: () => (opt.host === '127.0.0.1' || opt.host === 'localhost' ? [] : netzwerkAdressen().map((a) => a.ip)),
       stand: () => ({ produktion: produktion?.id ?? null, ablaufPosition, ebenen: sendung.stand().ebenen, zugriff: zugriff.einstellung(), dateien: dateienStand, ordner: ordnerStand }),
@@ -283,7 +289,7 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
   function fuerAusgabe(n: ServerNachricht, vorschau: boolean): ServerNachricht {
     if (n.art !== 'zustand') return n;
     // Ein Notfall-PC gibt nichts aus. Nur der Monitor in der Bedienoberfläche zeigt, was er zeigen würde.
-    return { ...n, produktion: n.produktion && { ...n.produktion, eintraege: [] }, ebenen: n.rolle === 'reserve' && !vorschau ? [] : n.ebenen };
+    return { ...n, produktion: n.produktion && { ...n.produktion, eintraege: [], ordner: undefined }, ebenen: n.rolle === 'reserve' && !vorschau ? [] : n.ebenen };
   }
   const vorschauen = new WeakSet<WebSocket>();
   function verteile(n: ServerNachricht): void {
@@ -368,7 +374,7 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
     const { rolle, partner, verbunden, kopie, konflikt } = notfall.stand();
     // Auf dem Stream Deck heißt Rot „auf Sendung“. Auf dem Notfall-PC ist das nichts.
     const ebenen = rolle === 'reserve' ? [] : ebenenFuerAusgabe();
-    return { produktion, produktionen: (produktionenListe ?? []).filter((p) => !p.archiviert), ebenen, ablaufPosition, notfall: { rolle, partner: partner?.name ?? null, verbunden, konflikt, vollstaendig: !!kopie?.geprueft && !kopie.aktiv.dateien && !kopie.andere.dateien } };
+    return { produktion, produktionen: (produktionenListe ?? []).filter((p) => !p.archiviert && !p.fehlt), ebenen, ablaufPosition, notfall: { rolle, partner: partner?.name ?? null, verbunden, konflikt, vollstaendig: !!kopie?.geprueft && !kopie.aktiv.dateien && !kopie.andere.dateien } };
   };
   let produktionenStand = 0;
   async function ladeSteuerQuelle(): Promise<SteuerQuelle> {
@@ -511,6 +517,41 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
     for (const ws of wss.clients) if (ws.readyState === ws.OPEN) ws.send('{"art":"puls"}');
   }, PULS);
 
+  // ----- Ordner beobachten -----
+
+  const beobachtet = new Map<string, () => void>();
+  let beobachtenAn = false;
+  let siehtNach = false;
+  /**
+   * Beobachtet den Standardordner und jede Produktion an einem anderen Ort. Was nicht mehr dazugehört oder umzieht, wird
+   * sofort losgelassen. Ob ein Ordner da ist, fragt der Kern nebenher: Ein totes Netzlaufwerk darf die Sendung nicht aufhalten.
+   */
+  function beobachte(): void {
+    const soll = () => new Set(beobachtenAn ? [produktionen.ordner, ...produktionen.einzelne()] : []);
+    let neu = false;
+    const lassLos = (o: string) => {
+      beobachtet.get(o)?.();
+      if (beobachtet.delete(o)) neu = true;
+    };
+    for (const o of [...beobachtet.keys()]) if (!soll().has(o)) lassLos(o);
+    if (siehtNach) return;
+    siehtNach = true;
+    void (async () => {
+      for (const o of soll()) {
+        const da = await fs.access(o).then(() => true, () => false);
+        if (!soll().has(o)) continue;
+        if (!da) lassLos(o);
+        else if (!beobachtet.has(o)) {
+          beobachtet.set(o, beobachteOrdner(o, () => nacheinander(uebernehmeVonPlatte)));
+          neu = true;
+        }
+      }
+      if (neu && beobachtenAn) await nacheinander(uebernehmeVonPlatte);
+    })()
+      .catch((e: unknown) => console.error('Produktionen konnten nicht gelesen werden:', e))
+      .finally(() => (siehtNach = false));
+  }
+
   // ----- Produktion wählen und neu einlesen -----
 
   async function leseAbdruck(id: string | null): Promise<typeof abdruck> {
@@ -519,6 +560,8 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
   }
 
   async function waehleProduktion(id: string | null): Promise<void> {
+    const grund = id === null ? null : await produktionen.gesperrt(id);
+    if (grund) throw new EingabeFehler(grund);
     if (id !== null && !(await produktionen.existiert(id))) throw new EingabeFehler(`Die Produktion "${id}" gibt es nicht.`);
     const stand = await leseAbdruck(id);
     const neu = id ? await produktionen.lade(id) : null;
@@ -547,7 +590,7 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
       const offen = produktion?.id === id;
       if (offen) {
         if (sendung.stand().ebenen.length) throw new EingabeFehler('Von dieser Produktion ist gerade etwas auf Sendung. Blende zuerst alles aus.');
-        await waehleProduktion((await produktionen.liste()).find((p) => p.id !== id && !p.archiviert)?.id ?? null);
+        await waehleProduktion((await produktionen.liste()).find((p) => p.id !== id && !p.archiviert && !p.fehlt)?.id ?? null);
       }
       try {
         await fn();
@@ -563,13 +606,45 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
   /** Gelöschte Produktionen. Der Notfall-PC räumt danach seine Kopien weg, sonst kämen sie bei einem Tausch der Rollen zurück. */
   let geloescht = Array.isArray(einstellungen.geloescht) ? einstellungen.geloescht.filter(gueltigeKennung) : [];
   async function loescheProduktion(id: string): Promise<void> {
+    // Ohne ihr Laufwerk lässt sie sich nur aus der Liste nehmen. Ist sie noch offen, bleibt sie.
+    if (produktion?.id !== id && (await produktionen.gesperrt(id)) && !(await produktionen.existiert(id))) {
+      await produktionen.vergiss(id);
+      produktionenGeaendert();
+      return;
+    }
     await nimmWeg(id, () => produktionen.loesche(id, opt.papierkorb));
     geloescht = [...geloescht.filter((x) => x !== id), id].slice(-200);
     await merkeEinstellung('geloescht', geloescht);
   }
 
+  /** Bringt eine Produktion an einen anderen Ort. Die offene ist so lange zu und geht danach wieder auf. */
+  async function verschiebeProduktion(id: string, ort: unknown): Promise<void> {
+    let offen = false;
+    await produktionen.waehrendUmzug(id, async () => {
+      const ziel = await produktionen.pruefeZiel(id, ort);
+      if (!ziel) return;
+      offen = await nacheinander(async () => {
+        if (produktion?.id !== id) return false;
+        if (sendung.stand().ebenen.length) throw new EingabeFehler('Von dieser Produktion ist gerade etwas auf Sendung. Blende zuerst alles aus.');
+        await waehleProduktion(null);
+        return true;
+      });
+      beobachte();
+      // Außerhalb der Reihe: Große Videos brauchen Minuten, und eine andere Produktion kann so lange senden.
+      await produktionen.ziehUm(id, ziel);
+      verlauf.vergissVorlagen(id);
+    }).finally(async () => {
+      produktionenGeaendert();
+      beobachte();
+      // Hat inzwischen jemand eine andere geöffnet, bleibt die.
+      if (offen) await nacheinander(async () => (produktion ? undefined : waehleProduktion(id)));
+    });
+  }
+
   async function neuEinlesen(): Promise<void> {
     if (!produktion) return;
+    const grund = await produktionen.gesperrt(produktion.id);
+    if (grund) throw new EingabeFehler(grund);
     if (!(await produktionen.existiert(produktion.id))) {
       await waehleProduktion(null);
       return;
@@ -731,7 +806,7 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
   /** Ändert Vorlagen der gewählten Produktion. `fn` hebt den alten Stand in `ablage` auf und nennt, was sich geändert hat. */
   async function aendereVorlagen<T>(platz: string | null, fn: (ablage: string | undefined) => Promise<{ ergebnis: T; ids: string[]; text: string }>): Promise<T> {
     const p = produktion;
-    const ablage = platz && p ? path.join(produktionen.ordner, `${ABLAGE}${randomUUID()}`) : undefined;
+    const ablage = platz && p ? produktionen.neben(p.id, `${ABLAGE}${randomUUID()}`) : undefined;
     let gemerkt = false;
     try {
       const { ergebnis, ids, text } = await fn(ablage);
@@ -932,16 +1007,19 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
 
   const artQuellen = opt.beigaben && opt.beispielOrdner ? { arten: opt.beigaben.arten, beispiele: opt.beispielOrdner, schrift: opt.beigaben.schrift } : null;
   const formatText = opt.beigaben ? await fs.readFile(opt.beigaben.format, 'utf8') : '';
-  if (formatText) await schreibeClaudeMd(produktionen.ordner, formatText).catch((e: unknown) => console.warn('CLAUDE.md konnte nicht geschrieben werden:', e));
+  const schreibeAnleitung = async () => {
+    if (formatText && (await produktionen.speicherort()).erreichbar) await schreibeClaudeMd(produktionen.ordner, formatText).catch((e: unknown) => console.warn('CLAUDE.md konnte nicht geschrieben werden:', e));
+  };
+  await schreibeAnleitung();
 
-  if (opt.beispielProduktion && (await produktionen.liste()).length === 0) {
+  if (opt.beispielProduktion && (await produktionen.speicherort()).urspruenglich && (await produktionen.liste()).length === 0) {
     await produktionen.anlegen('Beispiel-Produktion', { breite: 1920, hoehe: 1080 }, opt.beispielOrdner);
   }
 
   const gemerkt = einstellungen.produktion;
   if (typeof gemerkt === 'string' && (await produktionen.existiert(gemerkt))) await waehleProduktion(gemerkt);
   else {
-    const erste = (await produktionen.liste()).find((p) => !p.archiviert);
+    const erste = (await produktionen.liste()).find((p) => !p.archiviert && !p.fehlt);
     if (erste) await waehleProduktion(erste.id);
   }
 
@@ -1007,7 +1085,7 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
         bedienung.push({ name: `Im Netzwerk (${a.name})`, url: `http://${a.ip}:${port}/` });
       }
     }
-    return { version: opt.version, port, datenOrdner: produktionen.ordner, ausgabe, bedienung, ordnerOeffnen: !!opt.ordnerOeffnen, papierkorb: !!opt.papierkorb, companionModul: existsSync(path.join(opt.oberflaecheOrdner, COMPANION_MODUL)) ? `/${COMPANION_MODUL}` : null };
+    return { version: opt.version, port, datenOrdner: produktionen.ordner, ausgabe, bedienung, ordnerOeffnen: !!opt.ordnerOeffnen, ordnerWaehlen: !!opt.ordnerWaehlen, papierkorb: !!opt.papierkorb, companionModul: existsSync(path.join(opt.oberflaecheOrdner, COMPANION_MODUL)) ? `/${COMPANION_MODUL}` : null };
   }
 
   async function api(req: IncomingMessage, res: ServerResponse, pfad: string[], params: URLSearchParams): Promise<void> {
@@ -1030,12 +1108,15 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
         await notfall.getrennt();
         return sendeJson(res, 200, { ok: true });
       }
-      if (methode === 'GET' && a === 'produktionen') return sendeJson(res, 200, (await produktionen.liste()).map((p) => p.id));
+      if (methode === 'GET' && a === 'produktionen') return sendeJson(res, 200, (await produktionen.liste()).filter((p) => !p.fehlt).map((p) => p.id));
       if (methode === 'GET' && a === 'geloescht') {
         const da = new Set((await produktionen.liste()).map((p) => p.id));
         return sendeJson(res, 200, geloescht.filter((id) => !da.has(id)));
       }
       if (methode === 'GET' && b && gueltigeKennung(b) && a === 'dateien') {
+        // Eine leere Liste hieße für den Notfall-PC, dass er seine Kopien löschen soll.
+        const grund = await produktionen.gesperrt(b);
+        if (grund) throw new HttpFehler(503, grund);
         const ordner = produktionen.pfad(b);
         const liste: FernDatei[] = [];
         for (const datei of await produktionsDateien(ordner).catch(() => [])) {
@@ -1161,18 +1242,46 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
       return sendeJson(res, 200, ARTEN.filter((x) => artQuellen || !x.teile.length).map(({ id, name, text, gruppe }) => ({ id, name, text, gruppe: gruppe ?? '' })));
     }
 
+    if (bereich === 'speicherort') {
+      if (!istLokal(req)) throw new HttpFehler(403, 'Den Speicherort wählst du nur am Grafik-PC selbst.');
+      if (methode === 'POST' && a === 'waehlen' && opt.ordnerWaehlen) return sendeJson(res, 200, { ordner: await opt.ordnerWaehlen(produktionen.ordner) });
+      if (methode === 'PUT' && !a) {
+        const { ordner } = await leseKoerper(req);
+        if (ordner === undefined) throw new EingabeFehler('"ordner" fehlt.');
+        await nacheinander(() => produktionen.setzeStandard(ordner));
+        await schreibeAnleitung();
+        produktionenGeaendert();
+        beobachte();
+        if (produktion) await nacheinander(uebernehmeVonPlatte);
+      } else if (methode !== 'GET' || a) throw new HttpFehler(404, 'Diese Adresse gibt es nicht.');
+      return sendeJson(res, 200, await produktionen.speicherort());
+    }
+
     if (bereich === 'produktionen') {
       if (methode === 'GET' && !a) return sendeJson(res, 200, await produktionen.liste());
       if (methode === 'POST' && !a) {
         const k = await leseKoerper(req);
         const art = k.art === undefined ? null : findeArt(k.art);
         if (art?.teile.length && !artQuellen) throw new HttpFehler(404, 'Fertige Grafiken gibt es in dieser Installation nicht.');
-        const id = await produktionen.anlegen(String(k.name ?? ''), k.aufloesung as never, art ? (ziel) => richteArtEin(art, artQuellen!, ziel) : opt.beispielOrdner);
+        if (k.ordner && !istLokal(req)) throw new HttpFehler(403, 'Den Speicherort wählst du nur am Grafik-PC selbst.');
+        const id = await produktionen.anlegen(String(k.name ?? ''), k.aufloesung as never, art ? (ziel) => richteArtEin(art, artQuellen!, ziel) : opt.beispielOrdner, k.ordner);
         produktionenGeaendert();
+        beobachte();
         if (k.auswaehlen !== false) await nacheinander(() => waehleProduktion(id));
         return sendeJson(res, 201, { id });
       }
       if (a && !gueltigeKennung(a)) throw new HttpFehler(404, 'Diese Produktion gibt es nicht.');
+      if (methode === 'POST' && a && b === 'verschieben') {
+        if (!istLokal(req)) throw new HttpFehler(403, 'Den Speicherort wählst du nur am Grafik-PC selbst.');
+        const { ordner } = await leseKoerper(req);
+        if (ordner === undefined) throw new EingabeFehler('"ordner" fehlt.');
+        await verschiebeProduktion(a, ordner);
+        return sendeJson(res, 200, await produktionen.kurz(a));
+      }
+      if (a && b !== 'medien' && !(methode === 'DELETE' && !b)) {
+        const grund = await produktionen.gesperrt(a);
+        if (grund) throw new EingabeFehler(grund);
+      }
       if (methode === 'PUT' && a && !b) {
         const k = await leseKoerper(req);
         if (k.archiviert !== undefined && typeof k.archiviert !== 'boolean') throw new EingabeFehler('"archiviert" muss true oder false sein.');
@@ -1185,6 +1294,7 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
       }
       if (methode === 'DELETE' && a && !b) {
         await loescheProduktion(a);
+        beobachte();
         return sendeJson(res, 200, { ok: true });
       }
       if (methode === 'GET' && a && !b) {
@@ -1515,7 +1625,10 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
     });
   });
   port = (server.address() as AddressInfo).port;
-  const beobachtenBeenden = beobachteOrdner(produktionen.ordner, () => nacheinander(uebernehmeVonPlatte));
+  beobachtenAn = true;
+  beobachte();
+  // Ein Laufwerk, das wieder da ist, meldet sich nicht von selbst.
+  const nachsehen = setInterval(beobachte, NACHSEHEN);
   opt.ausgaben?.bereite(`http://localhost:${port}`, einstellungen.ausgaben, () => {
     sendeAusgaben();
     const neu = opt.ausgaben!.zumSpeichern();
@@ -1533,7 +1646,9 @@ export async function starteKern(opt: KernOptionen): Promise<Kern> {
     info,
     sendet: () => notfall.rolle === 'haupt',
     async stoppen() {
-      beobachtenBeenden();
+      clearInterval(nachsehen);
+      beobachtenAn = false;
+      beobachte();
       await notfall.stoppe();
       clearInterval(puls);
       clearInterval(herzschlag);
